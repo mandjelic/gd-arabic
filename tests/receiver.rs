@@ -11,9 +11,15 @@ use std::process::Command;
 
 use assert_cmd::prelude::*;
 use common::{home_with_data, mini_db};
+use gd_arabic::doctor::goldendict_start;
 
 #[test]
 fn the_receiver_survives_slow_and_broken_connections_and_restarts() {
+    // `setup-anki` refuses to run then, whoever started it.
+    if goldendict_start(Path::new("/proc")).is_some() {
+        println!("skipped: quit GoldenDict to run this test");
+        return;
+    }
     let home = home_with_data(&mini_db());
     Command::new("python3")
         .args(["-X", "utf8"])

@@ -540,9 +540,9 @@ can click **(+)** again. If Anki was already saving the card, it can still appea
 If automatic startup fails on Windows, open **Start → gd-arabic → Anki receiver** and leave that
 window open while saving cards. Close it before rerunning setup so the port is available.
 
-If an export fails, check that Anki is open, run `gd-arabic doctor` to see the reason of the last failure
-and check the local configuration, and
-run `gd-arabic setup-anki --dry-run` with GoldenDict closed to check AnkiConnect. If port 8767 is taken,
+If an export fails, check that Anki is open and run `gd-arabic doctor`. It shows the reason of the last failure
+and checks the local configuration. To check AnkiConnect, quit GoldenDict and run
+`gd-arabic setup-anki --dry-run`. If port 8767 is taken,
 choose a free port with `gd-arabic setup-anki --listen-port 8877`. If you changed AnkiConnect's own port,
 set `connect_port` in `config.toml` to match it. Keep the two ports distinct. Restart GoldenDict after
 changing these settings. Automatic startup on Linux requires kernel 5.3 or newer.
@@ -577,7 +577,7 @@ and `GDA Arabic` font faces under **Arabic Sentence → Cards → Styling** and 
 
 ## Testing
 
-Run `cargo test --locked` for the Rust suite. Tests with real Arabic data use `~/.local/share/gd-arabic`
+Run `cargo test --locked` for the Rust suite. On Linux it also needs `python3`. Tests with real Arabic data use `~/.local/share/gd-arabic`
 by default. Set `GD_ARABIC_TEST_DATA` to a separate data folder if your installed index is from an
 older version. Use `GD_ARABIC_TEST_DATA= cargo test --locked` to run with the built-in fixtures alone.
 The [sandbox instructions](tests/sandbox/README.md)

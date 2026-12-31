@@ -86,7 +86,7 @@ pub(crate) fn start(settings: &Settings) -> Result<(), String> {
     };
     let address = http::address(port);
     let ready = |timeout| {
-        let pong = http::post(port, &json!({"action":PING}), timeout);
+        let pong = ping(port, timeout);
         match pong {
             Ok(reply)
                 if reply == json!({"goldendict":pid}) || reply == json!({"goldendict":MANUAL}) =>
@@ -181,7 +181,7 @@ pub(crate) fn serve() -> Result<(), String> {
         .ok_or("Run gd-arabic setup-anki first.")?;
     let address = http::address(port);
     let listener = bind(address).map_err(|error| {
-        let pong = http::post(port, &json!({"action":PING}), Duration::from_millis(300));
+        let pong = ping(port, Duration::from_millis(300));
         if owner.is_none() && pong.is_ok_and(|reply| reply["goldendict"].is_u64()) {
             return "The Anki receiver is already running, so this window is not needed.".into();
         }

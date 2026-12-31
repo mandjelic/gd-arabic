@@ -222,7 +222,7 @@ def check(root, exe, morph, anki):
 
     launch("setup")
     print("Checking a slow Anki, broken connections and a restart during an export", flush=True)
-    failure = "the last Anki export failed"
+    failure = "last Anki export: failed"
     doctor = lambda: subprocess.run([exe, "doctor"], env=env, capture_output=True, timeout=15).stdout.decode("utf-8")
     assert failure not in doctor()
     anki.delay = 0.6

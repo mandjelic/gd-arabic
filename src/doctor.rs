@@ -148,7 +148,7 @@ pub fn examine(
         _ => router(&settings.anki.router_file),
     });
     if let Ok(error) = fs::read_to_string(crate::anki::failure_file(&settings.data_dir)) {
-        lines.push(Level::Warn.line(format!("the last Anki export failed: {error}")));
+        lines.push(Level::Warn.line(format!("last Anki export: failed: {error}")));
     }
     let facts = facts(settings, morph.ok(), headwords.ok(), config.ok());
     lines.extend(facts.into_iter().map(|fact| Level::Info.line(fact)));

@@ -33,7 +33,7 @@ pub(crate) fn start(settings: &Settings) -> Result<(), String> {
         match TcpListener::bind(address) {
             Ok(socket) => break socket,
             Err(error) if error.kind() == ErrorKind::AddrInUse => {
-                let pong = http::post(port, &json!({"action":PING}), Duration::from_millis(300));
+                let pong = ping(port, Duration::from_millis(300));
                 if pong == Ok(json!({"goldendict":pid})) {
                     return Ok(());
                 }

@@ -45,6 +45,11 @@ mod windows;
 #[cfg(windows)]
 pub(crate) use windows::{serve, start};
 
+/// Asks whatever listens on the port which GoldenDict it serves.
+fn ping(port: u16, timeout: Duration) -> Result<Value, String> {
+    http::post(port, &json!({"action":PING}), timeout)
+}
+
 /// A dictionary lookup must still work without a readable GoldenDict profile.
 fn lookup_port(settings: &Settings) -> Result<Option<u16>, String> {
     if !settings.anki.router_file.is_empty() {
@@ -118,12 +123,14 @@ fn handle(mut stream: TcpStream, settings: &Settings, port: u16, pid: u32, turn:
         } else {
             Err("Anki is still busy with the previous request. Try again.".into())
         };
-        let file = failure_file(&settings.data_dir);
-        // The report is only a help, so an export does not fail over it.
-        let _ = match &result {
-            Ok(_) => fs::remove_file(file),
-            Err(message) => fs::write(file, message),
-        };
+        if request["action"] == "addNote" {
+            let file = failure_file(&settings.data_dir);
+            // The report is only a help, so an export does not fail over it.
+            let _ = match &result {
+                Ok(_) => fs::remove_file(file),
+                Err(message) => fs::write(file, message),
+            };
+        }
         result
     });
     http::reply(stream, result);
