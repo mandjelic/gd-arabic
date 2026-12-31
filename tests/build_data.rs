@@ -563,7 +563,7 @@ const REAL_LEXEMES: &[(&str, &str, &str, &str)] = &[
     ("أَحَدّ", "noun", "حدد", "sharper"),
     ("أَجَلّ", "noun", "جلل", "greater;more_splendid"),
     ("مَصْرِف", "noun", "صرف", "bank"),
-    ("مَحار", "noun", "ح#ر|W", "oyster;shellfish;mother-of-pearl"),
+    ("مَحار", "noun", "ح#ر|W", "oysters;shellfish;mother-of-pearl"),
     ("تُراث", "noun", "#رث|W", "heritage;inheritance"),
     ("اِسْتَماح", "verb", "م#ح|Y", "request"),
     ("طَوِيلاً", "adv", "ط#ل|W", ""),
