@@ -23,12 +23,12 @@ Then press <kbd>m</kbd> in the mpvacious menu to add the speaker’s voice and a
 
 ## Before you start
 
-1. [Set up gd-arabic](https://github.com/mandjelic/gd-arabic#set-up) and select the **Arabic** group in GoldenDict.
+1. [Set up gd-arabic](https://github.com/mandjelic/gd-arabic/wiki/Installation) and select the **Arabic** group in GoldenDict.
    Run `goldendict "ذهب الطلاب إلى المكتبة"` in a terminal. Check that you can click **الطلاب** to look up **طالِب**.
 2. Quit mpv. Run `gd-arabic setup-video` or choose **Start → gd-arabic → Set up video** on Windows.
    Review the proposed changes, then open a video with Arabic **text subtitles** in mpv.
    Press <kbd>a</kbd> to check that the add-on’s menu opens.
-3. For cards, [set up Anki](https://github.com/mandjelic/gd-arabic#anki) and leave it open.
+3. For cards, [set up Anki](https://github.com/mandjelic/gd-arabic/wiki/Anki#first-setup) and leave it open.
    For lookups alone, skip to [your first lookup](#try-your-first-lookup).
 
 ### Guided setup
@@ -38,6 +38,9 @@ On Windows it can install mpv through WinGet and add missing mpv and GoldenDict 
 to the current user's PATH. For portable copies, specify `--mpv "D:\Tools\mpv\mpv.exe"`
 and `--goldendict "D:\Tools\GoldenDict\GoldenDict.exe"`. Reopen your terminal afterward.
 Use `--mpv-config-dir DIR` for a custom config directory.
+
+Setup reuses existing installations. On Linux it can install mpv through a supported package manager.
+It downloads a checksum-verified copy of mpvacious from GitHub using curl and tar.
 
 A fresh setup starts with Arabic. Existing users can press **a** then **p** to cycle profiles
 or run `gd-arabic setup-video --activate` to start with Arabic. Setup keeps existing

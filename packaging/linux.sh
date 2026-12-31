@@ -12,7 +12,7 @@ config="${XDG_CONFIG_HOME:-}"
 [[ $config == /* ]] || config="$HOME/.config"
 config="$config/gd-arabic/config.toml"
 if [[ -f $config ]] && grep -Eq '^[[:space:]]*data_dir[[:space:]]*=' "$config"; then
-    echo "Check data_dir in $config. For a custom data folder, follow the manual setup in README.md." >&2
+    echo "Check data_dir in $config. For a custom data folder, follow https://github.com/mandjelic/gd-arabic/wiki/Manual-Setup" >&2
     exit 1
 fi
 

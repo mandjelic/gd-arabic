@@ -23,6 +23,14 @@ For changes to `assets/` or the GoldenDict and Anki integration, follow the
 to keep test cards out of your personal collection. If you cannot run the
 sandbox, say which checks remain in the pull request.
 
+The wiki page [Testing and releases](https://github.com/mandjelic/gd-arabic/wiki/Testing-and-Releases)
+covers test data and release packages.
+
+## Documentation
+
+The README is a short introduction. Details live in the wiki, and `docs/wiki/` holds
+a copy of each guide. Change both together.
+
 ## Data and privacy
 
 Keep the morphology database, compiled indexes, link tables and dictionaries

@@ -121,7 +121,7 @@ pub fn id_of_dictionary(main: &Path) -> Result<String, String> {
         _ => {
             return Err(format!(
                 "{} does not end in .mdx, .ifo, .dsl, .dsl.dz or .aff: use --files for another format, \
-                 except .zim (the README says which files to give)",
+                 except .zim (the Commands page of the wiki says which files to give)",
                 main.display()
             ))
         }
@@ -408,7 +408,7 @@ mod tests {
             "folder.dsl.dz/folder.dsl.dz",
         ]);
         let another_format = "{} does not end in .mdx, .ifo, .dsl, .dsl.dz or .aff: use --files \
-                              for another format, except .zim (the README says which files to give)";
+                              for another format, except .zim (the Commands page of the wiki says which files to give)";
         for (main, message) in [
             ("missing.mdx", "cannot read {}: "),
             ("missing.ifo", "cannot read {}: "),
