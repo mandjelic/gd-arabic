@@ -86,6 +86,14 @@ def setup():
     assert "would create" in run("setup-anki", "--dry-run")
     assert set(ask("modelNames")) == before and ask("deckNames") == ["Default"]
     assert original == CONFIG.read_bytes() and not backup.exists()
+    # Exercise combined setup and rollback against a separate GoldenDict file.
+    # The new sandbox collection is kept when the connection is undone.
+    isolated = SB / "guided-config"
+    isolated.write_bytes(original)
+    assert "Ready." in run("setup", "--yes", "--anki", "--gd-config", isolated)
+    assert b"gd-arabic-sentence" in isolated.read_bytes()
+    run("uninstall", "--gd-config", isolated)
+    assert isolated.read_bytes() == original and CONFIG.read_bytes() == original
     print(run("setup-anki"), end="")
     assert backup.read_bytes() == original and backup.stat().st_mode & 0o077 == 0
     installed = CONFIG.read_bytes()

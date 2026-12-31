@@ -1,4 +1,4 @@
-; Build from the repository with ISCC /DVersion=0.1.0 packaging\windows.iss
+; Build from the repository with ISCC /DVersion=0.1.1 packaging\windows.iss
 [Setup]
 AppId=gd-arabic
 AppName=gd-arabic
@@ -21,12 +21,14 @@ Source: "..\README.md"; DestDir: "{app}"
 Source: "Windows.txt"; DestDir: "{app}"
 
 [Icons]
+Name: "{autoprograms}\gd-arabic\Connect GoldenDict"; Filename: "{cmd}"; Parameters: "/K gd-arabic.exe setup"; WorkingDir: "{app}"
 Name: "{autoprograms}\gd-arabic\Setup instructions"; Filename: "{app}\Windows.txt"
 Name: "{autoprograms}\gd-arabic\Anki receiver"; Filename: "{app}\gd-arabic.exe"; Parameters: "--anki-receiver"
 Name: "{autoprograms}\gd-arabic\Command prompt"; Filename: "{cmd}"; WorkingDir: "{app}"
 
 [Run]
-Filename: "{app}\Windows.txt"; Flags: shellexec postinstall skipifsilent nowait; Description: "Show GoldenDict setup instructions"
+Filename: "{cmd}"; Parameters: "/K gd-arabic.exe setup"; WorkingDir: "{app}"; Flags: postinstall skipifsilent nowait; Description: "Connect GoldenDict (add your dictionaries and quit GoldenDict first)"
+Filename: "{app}\Windows.txt"; Flags: shellexec postinstall skipifsilent nowait unchecked; Description: "Show GoldenDict setup instructions"
 
 [Code]
 function RunTool(ProgramPath, Args: String): Boolean;

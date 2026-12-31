@@ -27,6 +27,9 @@ source files of AnkiConnect into an empty profile with fresh settings. Anki star
 sandbox after the isolation checks pass. There is no external router, saved profile or copy of
 `assets/anki` inside the test installation. GoldenDict reads the generated morphology folder directly.
 
+The test also runs `setup --yes --anki` on a separate GoldenDict configuration and checks that
+`uninstall` restores that file without removing the new Anki deck or changing the main test profile.
+
 The test checks refusal while Anki is closed, conflicting ports and note types, an existing router,
 a dry run, creation of the deck and nine fields, backups, reruns and port changes. It clicks **(+)**
 in GoldenDict and reads the saved notes and rendered cards back through AnkiConnect. It checks
@@ -36,6 +39,10 @@ The four test notes stay in the sandbox. This mode requires the sample MDX. It s
 multilingual checks and the speed measurement, so it does not need `hyperfine` or `ja_JP`.
 
 ## Multilingual router
+
+The rehearsal starts with a Japanese group, an unrelated program and a custom Anki destination.
+It checks the preview, refusal to replace the existing route, repeated setup, and rollback before
+and after GoldenDict rewrites the XML. It also checks that setup refuses to write while GoldenDict runs.
 
 Row G15 measures how long gd-arabic takes. It fails when the computer is busy with something else, for example with a
 build. So start the gate when nothing else is running.

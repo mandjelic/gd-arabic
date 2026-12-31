@@ -1060,3 +1060,50 @@ fn a_mistake_in_the_settings_file() {
     let stderr = stderr_of(&command.code(1).stdout(""));
     assert!(stderr.contains("`gruop`"), "{stderr}");
 }
+
+#[test]
+fn guided_preview_does_not_write_settings_or_disclose_secrets() {
+    let home = home_with_data(&mini_db());
+    let config = home.path().join("config/goldendict/config");
+    let index = home.path().join("cache/goldendict/index");
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    fs::create_dir_all(&index).unwrap();
+    let xml = GD_CONFIG
+        .replace(
+            "/usr/share/hunspell",
+            home.path()
+                .join("data/gd-arabic/hunspell")
+                .to_str()
+                .unwrap(),
+        )
+        .replace("/dictionaries", home.path().join("dicts").to_str().unwrap());
+    fs::write(&config, xml).unwrap();
+    for (digit, word) in [("a", "الطلاب"), ("d", "日本語"), ("6", "قلم")] {
+        fs::write(
+            index.join(format!("{}_HW_x", digit.repeat(32))),
+            common::headword_list(&[word]),
+        )
+        .unwrap();
+    }
+    let before = files_below(home.path());
+    let output = gd_arabic(&home)
+        .args(["setup", "--dry-run", "--dictionary", "Dictionary A"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    assert!(stdout.contains("Include Dictionary A"));
+    assert!(!stdout.contains("Dictionary D") && !stdout.contains("Switched off"));
+    assert!(
+        !stdout.contains("SECRET") && !String::from_utf8_lossy(&output.stderr).contains("SECRET")
+    );
+    gd_arabic(&home)
+        .args(["setup", "--dry-run", "--dictionary", "Switched off"])
+        .assert()
+        .failure();
+    gd_arabic(&home)
+        .args(["uninstall", "--dry-run"])
+        .assert()
+        .success();
+    assert_eq!(before, files_below(home.path()));
+}

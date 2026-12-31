@@ -37,7 +37,7 @@ and local `src/roots.tsv` files are reused. After upgrading, run `gd-arabic link
 
 **Linux** — Use `uname -m` to identify your CPU. The archive includes a compiled program. You need Bash,
 curl, unzip and coreutils. The installer writes to `~/.local/bin`. If it prints a PATH command, run it
-in the same terminal. Continue with [Connect GoldenDict](#connect-goldendict).
+in the same terminal. Continue with [guided setup](#guided-setup).
 
 **Standalone binaries** — For an existing setup, download the file for your CPU without
 `.tar.gz` or `-setup.exe`. Rename it to `gd-arabic` (Windows: `gd-arabic.exe`) and on Linux run
@@ -54,8 +54,34 @@ gd-arabic-setup
 ```
 
 Use `nix profile install .` to install from a local checkout instead. The setup command builds the
-database in your user data folder. Follow [Connect GoldenDict](#connect-goldendict) and use the
-path from `command -v gd-arabic` for the program so it follows profile upgrades.
+database in your user data folder. Continue with [guided setup](#guided-setup).
+
+### Guided setup
+
+1. Add your dictionaries in GoldenDict-ng. Wait for the headword cache to finish, then quit GoldenDict
+   completely, including the tray icon.
+2. Run `gd-arabic setup` or choose **Start → gd-arabic → Connect GoldenDict** on Windows.
+   Choose dictionary numbers separated by spaces and confirm the preview.
+3. Reopen GoldenDict and select **Arabic**. Try `ذهب الطلاب إلى المكتبة` and click `الطلاب`.
+
+Setup looks for Arabic script in cached headwords. Review the list because other languages can use the
+same script. It keeps all existing members of the target group, puts the program first and morphology last,
+builds the indexes and runs `doctor`. To preview without writing, use `gd-arabic setup --dry-run`.
+For unattended setup, repeat `--dictionary "Dictionary name"` as needed with `--yes`. With no names,
+a new group uses all detected candidates and an existing group keeps its current selection.
+
+**If you use other languages**, setup leaves other groups, programs and Anki routes in place.
+Changing how GoldenDict treats punctuation and diacritics affects every language. Setup asks first.
+Without that change, some root links may be missing and `doctor` can flag punctuation.
+Use `--search-preferences` to opt in explicitly. Use `--anki` for a fresh Anki setup or follow
+[existing router instructions](#existing-multilingual-router) for a custom destination.
+If you already use other morphology dictionaries, keep their folder and follow [step 5](#connect-goldendict)
+to link the two Arabic files before running setup. On Windows see [manual setup](packaging/Windows.txt).
+
+**Undo setup** with `gd-arabic uninstall --dry-run`, then `gd-arabic uninstall` with GoldenDict closed.
+The private backup beside the configuration file (`config.before-gd-arabic-setup.json`) contains settings
+that may include credentials. Keep it private. Undo preserves unrelated changes and stops if the settings
+it needs to restore have been edited. It keeps your executable, data, dictionaries, Anki deck and cards.
 
 ## Demo
 
@@ -107,6 +133,8 @@ gd-arabic works offline with your own Arabic dictionaries. Anki is optional. If 
 
 | Command | What it does |
 |---|---|
+| `gd-arabic setup [--dry-run]` | [Connect GoldenDict](#guided-setup), build indexes and check the result. |
+| `gd-arabic uninstall [--dry-run]` | Undo the GoldenDict changes made by setup. |
 | `gd-arabic --word W --sentence S` | The lookup. GoldenDict runs it and shows the HTML that it prints. |
 | `gd-arabic build-data --db FILE [--root-evidence TSV]` | Compiles the morphology database and optional local dictionary evidence into `morph.idx`. |
 | `gd-arabic index` | Builds `headwords.idx` from the headword lists that GoldenDict wrote. |
@@ -228,7 +256,7 @@ such file.
 
 ## Set-up
 
-If you ran the installer, skip to [step 3](#connect-goldendict). Steps 1 and 2 are the manual alternative.
+For automatic configuration after installation, use [guided setup](#guided-setup). The steps below are the manual alternative.
 
 A script can do the part in GoldenDict's dialogs for you (step 6 and the group of step 3). It is described below these
 steps.
@@ -544,7 +572,7 @@ bash tests/install.sh
 ```
 
 The install test downloads the real database into a temporary home and repeats the install offline.
-To prepare a release, push a tag matching the Cargo version (for example, `v0.1.0`).
+To prepare a release, push a tag matching the Cargo version (for example, `v0.1.1`).
 After all jobs pass, review the draft in GitHub Releases and publish it.
 
 ## Data and licences

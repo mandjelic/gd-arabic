@@ -256,7 +256,7 @@ fn program_entry(config: &Config, group: &str, program: &Path) -> Line {
 }
 
 /// The command line with which GoldenDict starts this program for a lookup.
-fn command_line(program: &Path) -> String {
+pub(crate) fn command_line(program: &Path) -> String {
     let mut path = program.display().to_string();
     if path.contains(char::is_whitespace) {
         path = format!("\"{path}\"");

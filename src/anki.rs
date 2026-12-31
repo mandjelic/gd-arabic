@@ -16,7 +16,7 @@ mod setup;
 pub(crate) use receiver::serve;
 #[cfg(target_os = "linux")]
 pub(crate) use receiver::start;
-pub(crate) use setup::{receiver_port, setup};
+pub(crate) use setup::{edit as validate_settings, receiver_port, setup};
 
 use std::collections::HashMap;
 

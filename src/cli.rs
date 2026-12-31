@@ -29,7 +29,9 @@ use crate::select::{describe, text_to_show, Selected, Sentence, MAX_WORDS};
 use crate::settings::{Options, Settings};
 use crate::text::{self, TokenKind};
 
-const COMMANDS: [&str; 9] = [
+const COMMANDS: [&str; 11] = [
+    "setup",
+    "uninstall",
     "analyze",
     "lex",
     "build-data",
@@ -51,6 +53,10 @@ usage: gd-arabic --word W --sentence S   the lookup: GoldenDict runs this and sh
        gd-arabic COMMAND
 
 Commands:
+  setup [--dry-run] [--yes] [--dictionary NAME]... [--anki] [--search-preferences]
+                         connect GoldenDict, build the indexes and run doctor
+                         --yes accepts the selection without prompting. Anki is opt-in.
+  uninstall [--dry-run]  undo setup in GoldenDict, keeping your dictionaries, data and cards
   build-data --db FILE [--root-evidence FILE]
                          compile the morphology database, optionally checking roots against local dictionaries
   lex WORD...            show what morph.idx holds for a dictionary form
@@ -81,7 +87,7 @@ Options of the lookup and of every command:
                          (default: $XDG_CONFIG_HOME/gd-arabic/config.toml, else
                          ~/.config/gd-arabic/config.toml)
 
-Options of index and doctor:
+Options of index, setup and doctor:
   --group NAME           GoldenDict group with the Arabic dictionaries (default: Arabic)
   --gd-config FILE       settings file of GoldenDict, also for setup-anki and anki-rewrite
                          (default: $XDG_CONFIG_HOME/goldendict/config, else
@@ -140,6 +146,10 @@ struct Arguments {
     word: Option<String>,
     // Of the lookup.
     sentence: Option<String>,
+    preferences: bool,
+    yes: bool,
+    dictionaries: Vec<String>,
+    anki: bool,
     // Of `setup-anki`.
     dry_run: bool,
     collection_only: bool,
@@ -178,10 +188,18 @@ impl Arguments {
                 }
                 (_, Long("config")) => self.options.config_file = Some(parser.value()?.into()),
                 (_, Long("data-dir")) => self.options.data_dir = Some(parser.value()?.into()),
-                (Action::Command("index" | "doctor"), Long("group")) => {
+                (Action::Command("index" | "doctor" | "setup"), Long("group")) => {
                     self.options.group = Some(parser.value()?.string()?);
                 }
-                (Action::Command("setup-anki"), Long("dry-run")) => self.dry_run = true,
+                (Action::Command("setup-anki" | "setup" | "uninstall"), Long("dry-run")) => {
+                    self.dry_run = true
+                }
+                (Action::Command("setup"), Long("search-preferences")) => self.preferences = true,
+                (Action::Command("setup"), Long("yes")) => self.yes = true,
+                (Action::Command("setup"), Long("anki")) => self.anki = true,
+                (Action::Command("setup"), Long("dictionary")) => {
+                    self.dictionaries.push(parser.value()?.string()?)
+                }
                 (Action::Command("setup-anki"), Long("collection-only")) => {
                     self.collection_only = true
                 }
@@ -189,12 +207,14 @@ impl Arguments {
                     self.listen_port = Some(parser.value()?.parse()?);
                 }
                 (
-                    Action::Command("index" | "doctor" | "anki-rewrite" | "setup-anki"),
+                    Action::Command(
+                        "index" | "doctor" | "anki-rewrite" | "setup-anki" | "setup" | "uninstall",
+                    ),
                     Long("gd-config"),
                 ) => {
                     self.options.gd_config = Some(parser.value()?.into());
                 }
-                (Action::Command("index" | "doctor"), Long("gd-index-dir")) => {
+                (Action::Command("index" | "doctor" | "setup"), Long("gd-index-dir")) => {
                     self.options.gd_index_dir = Some(parser.value()?.into());
                 }
                 (Action::Lookup | Action::Command("analyze"), Long("word")) => {
@@ -320,6 +340,27 @@ fn run_command(name: &str, arguments: Arguments) -> Result<(), (u8, String)> {
     // Every command works with the settings, so a mistake in their file is reported first.
     let settings = Settings::load(arguments.options.clone()).map_err(failed)?;
     match name {
+        "setup" => {
+            crate::gd::setup::run(
+                &settings,
+                arguments.dry_run,
+                arguments.yes,
+                &arguments.dictionaries,
+                arguments.anki,
+                arguments.preferences,
+            )
+            .map_err(failed)?;
+            if !arguments.dry_run {
+                doctor(&settings).map_err(failed)?;
+                print(&format!(
+                    "Ready. Open GoldenDict and select {}.\n",
+                    settings.group
+                ))
+                .map_err(failed)?;
+            }
+            Ok(())
+        }
+        "uninstall" => crate::gd::setup::uninstall(&settings, arguments.dry_run).map_err(failed),
         "build-data" => {
             let db = arguments.db.ok_or(misused("--db FILE is missing"))?;
             build_data(&settings, &db, arguments.root_evidence.as_deref()).map_err(failed)

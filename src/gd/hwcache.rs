@@ -59,6 +59,10 @@ impl<'a> HwCache<'a> {
         Ok(HwCache { data, count, table })
     }
 
+    pub(crate) fn count(&self) -> usize {
+        self.count
+    }
+
     /// The headword in this row of the table.
     pub fn at(&self, row: usize) -> Option<&'a [u8]> {
         if row >= self.count {

@@ -62,13 +62,6 @@ if [[ ${1:-} != --data-only ]]; then
     fi
     binary="$bin/gd-arabic"
 fi
-if [[ -f $data/headwords.idx ]]; then
-    echo 'Quit GoldenDict, then run gd-arabic links && gd-arabic doctor'
-else
-    echo 'Next, add your dictionaries to the Arabic group in GoldenDict. Follow step 3 in README.md.'
-    if [[ ${1:-} == --data-only ]]; then
-        echo 'Run command -v gd-arabic in your shell for the GoldenDict program path.'
-    else
-        echo "GoldenDict program command: \"$binary\" --word %GDWORD% --sentence %GDSEARCH%"
-    fi
-fi
+echo 'Add your dictionaries to GoldenDict, let it finish indexing, then quit it completely.'
+echo 'Run gd-arabic setup to select dictionaries and connect GoldenDict.'
+echo 'Preview changes with gd-arabic setup --dry-run.'

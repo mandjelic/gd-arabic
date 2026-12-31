@@ -13,9 +13,17 @@ use md5::{Digest, Md5};
 /// followed by a NUL byte (GoldenDict-ng 26.11.3, src/dict/dictionary.cc, `makeDictionaryId`). So it
 /// depends on the names with their folders, never on what is in the files.
 pub fn id_of(names: &[impl AsRef<Path>]) -> String {
+    // QDir gives GoldenDict forward slashes on Windows too.
+    #[cfg(windows)]
+    let normalized: Vec<PathBuf> = names
+        .iter()
+        .map(|name| PathBuf::from(name.as_ref().to_string_lossy().replace('\\', "/")))
+        .collect();
+    #[cfg(windows)]
+    let names = &normalized;
     let mut names: Vec<&[u8]> = names
         .iter()
-        .map(|name| name.as_ref().as_os_str().as_encoded_bytes())
+        .map(|name| AsRef::<Path>::as_ref(name).as_os_str().as_encoded_bytes())
         .collect();
     names.sort_unstable();
     let mut bytes = Vec::new();

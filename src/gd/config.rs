@@ -98,7 +98,7 @@ impl Config {
     }
 
     /// `root` is the element `<config>`.
-    fn of(root: Node) -> Config {
+    pub(crate) fn of(root: Node) -> Config {
         let preferences = child(root, "preferences");
         let preference = |name| preferences.and_then(|all| child(all, name));
         Config {
@@ -236,6 +236,34 @@ impl Default for AnkiConnect {
             add_audio: true,
         }
     }
+}
+
+pub(crate) fn unique<'a, 'd>(
+    parent: Node<'a, 'd>,
+    name: &str,
+) -> Result<Option<Node<'a, 'd>>, String> {
+    let mut nodes = parent.children().filter(|child| child.has_tag_name(name));
+    let node = nodes.next();
+    if nodes.next().is_some() {
+        return Err(format!("duplicate <{name}> in GoldenDict settings"));
+    }
+    Ok(node)
+}
+
+pub(crate) fn append(xml: &str, parent: Node, child: &str) -> Result<String, String> {
+    let range = parent.range();
+    let element = &xml[range.clone()];
+    let mut updated = xml.to_owned();
+    if element.ends_with("/>") {
+        updated.replace_range(
+            range.end - 2..range.end,
+            &format!(">{child}</{}>", parent.tag_name().name()),
+        );
+    } else {
+        let end = range.start + element.rfind("</").ok_or("missing XML closing tag")?;
+        updated.insert_str(end, child);
+    }
+    Ok(updated)
 }
 
 /// The elements with this name that stand directly inside another one.

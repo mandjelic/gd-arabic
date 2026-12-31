@@ -71,6 +71,8 @@ jobs:
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
           $result = & $exe analyze الطلاب
           if ($LASTEXITCODE -or !($result -match 'طالب')) { throw "Analysis failed" }
+          python tests/setup.py $exe "$env:LOCALAPPDATA\gd-arabic\morph.idx"
+          if ($LASTEXITCODE) { throw "GoldenDict setup failed" }
           Copy-Item $exe dist/gd-arabic-windows-x86_64.exe
           Get-ChildItem dist/*.exe | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
