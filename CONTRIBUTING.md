@@ -29,7 +29,7 @@ covers test data and release packages.
 ## Documentation
 
 The README is a short introduction. Details live in the wiki, and `docs/wiki/` holds
-a copy of each guide. Change both together.
+a copy of each page. Change both together.
 
 ## Data and privacy
 
