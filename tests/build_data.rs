@@ -149,6 +149,27 @@ fn every_lexeme_of_the_text_is_there_once() {
     assert!(lexemes.is_sorted_by_key(|l| [l.lemma, l.pos, l.rootinfo, l.gloss]));
 }
 
+/// `والِدَة` "mother" is filed under `والِد` with the stem `والِد`, which no empty suffix goes with.
+#[test]
+fn the_gloss_is_not_that_of_a_stem_that_needs_an_ending() {
+    let stem = |cat: &str, gloss: &str| {
+        format!(
+            "والد\t{cat}\tdiac:والِد lex:والِد_1 root:#.ل.د pattern:1ا2ِ3 gloss:{gloss} \
+             pos_lex_logprob:-3.9 bw:والِد/NOUN d3tok:والِد pos:noun asp:na vox:na\n"
+        )
+    };
+    let stems = stem("needs-ending", "mother") + &stem("noun", "father");
+    let database = mini_db()
+        .replace("###TABLE AB###", &format!("{stems}###TABLE AB###"))
+        .replace("###TABLE AC###", "needs-ending S-they\n###TABLE AC###");
+    let folder = Folder::new(&database);
+    folder.build().unwrap();
+    let morph = folder.open();
+    let lexemes = morph.lexemes();
+    let father = lexemes.iter().find(|l| l.lemma == "والِد").unwrap();
+    assert_eq!(father.gloss, "father");
+}
+
 #[test]
 fn the_root_information_and_the_gloss_of_a_lexeme() {
     let folder = Folder::compiled();
@@ -492,6 +513,11 @@ fn a_missing_file_is_an_error_that_says_what_to_do() {
 /// Some lexemes of the real database: dictionary form with an ordinary alef for the wasla, word
 /// class, root information, and the gloss or nothing. `…` stands for the rest of a long line.
 const REAL_LEXEMES: &[(&str, &str, &str, &str)] = &[
+    // The feminine is filed under the same name, with a stem that is spelled alike.
+    ("والِد", "noun", "#لد|WYH", "father"),
+    ("جَدّ", "noun", "جدد", "grandfather"),
+    ("أَسَد", "noun", "#سد|HWY", "lion"),
+    ("مُمَثِّل", "noun", "مثل", "actor"),
     ("كِتاب", "noun", "كتب", "book"),
     ("طالِب", "noun", "طلب", "student"),
     ("مَكْتَبَة", "noun", "كتب", "library;bookstore"),
@@ -537,7 +563,7 @@ const REAL_LEXEMES: &[(&str, &str, &str, &str)] = &[
     ("أَحَدّ", "noun", "حدد", "sharper"),
     ("أَجَلّ", "noun", "جلل", "greater;more_splendid"),
     ("مَصْرِف", "noun", "صرف", "bank"),
-    ("مَحار", "noun", "ح#ر|W", "oyster;shellfish;mother-of-pearl"),
+    ("مَحار", "noun", "ح#ر|W", "oysters;shellfish;mother-of-pearl"),
     ("تُراث", "noun", "#رث|W", "heritage;inheritance"),
     ("اِسْتَماح", "verb", "م#ح|Y", "request"),
     ("طَوِيلاً", "adv", "ط#ل|W", ""),

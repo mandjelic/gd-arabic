@@ -5,7 +5,7 @@
 //! The order of the sections and the syntax of the lines are those that the reader of the database
 //! in CAMeL Tools 1.6.0 enforces (camel_tools/morphology/database.py, `_parse_dbfile`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -84,7 +84,8 @@ pub fn build_with_evidence(
 
     let mut database = parse(db, &text)?;
     let patched_lines = correct_names(&mut database.stems, lemma_patches, &new_names);
-    let mut lexemes = lexemes(&database.stems);
+    let standing_alone = standing_alone(&database.suffixes, &database.bc);
+    let mut lexemes = lexemes(&database.stems, &standing_alone);
     let mut matches = Matches::default();
     if let Some(evidence) = evidence {
         for ((name, pos), common) in &mut lexemes {
@@ -379,7 +380,21 @@ struct Common<'a> {
 /// The lexemes by name and word class. (Over a thousand names stand for lexemes of several classes.)
 type Lexemes<'a> = HashMap<(&'a str, &'a str), Common<'a>>;
 
-fn lexemes<'a>(stems: &[Entry<'a>]) -> Lexemes<'a> {
+/// The categories of the stems that can stand without a written ending: those that go together with an
+/// empty suffix.
+fn standing_alone<'a>(suffixes: &[Entry<'a>], bc: &[Pair<'a>]) -> HashSet<&'a str> {
+    let empty: HashSet<&str> = suffixes
+        .iter()
+        .filter(|suffix| suffix.key.is_empty())
+        .map(|suffix| suffix.cat)
+        .collect();
+    bc.iter()
+        .filter(|(_, suffix)| empty.contains(suffix))
+        .map(|&(stem, _)| stem)
+        .collect()
+}
+
+fn lexemes<'a>(stems: &[Entry<'a>], standing_alone: &HashSet<&str>) -> Lexemes<'a> {
     let roots = rootinfo::root_infos(stems.iter().map(|stem| rootinfo::Line {
         lex: stem.lexfull,
         pos: stem.pos(),
@@ -394,6 +409,7 @@ fn lexemes<'a>(stems: &[Entry<'a>]) -> Lexemes<'a> {
             asp: stem.small[S_ASP],
             vox: stem.small[S_VOX],
             gloss: stem.big[B_GLOSS],
+            stands_alone: standing_alone.contains(stem.cat),
         });
     }
     let common = |(name, pos): (&'a str, &'a str), lines: Vec<lexgloss::Line<'a>>| Common {

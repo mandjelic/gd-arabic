@@ -6,6 +6,10 @@
 //! the passive stem of `كَتَب` says `be_written`, the perfect stem of `قال` says `said`. Beside the
 //! dictionary form these would be wrong. So a lexeme gets the gloss of that stem line which comes
 //! nearest to its dictionary form.
+//!
+//! Several stem lines can be spelled like the dictionary form. The database files `والِدَة` "mother"
+//! under `والِد` "father", and its line has the stem `والِد` too, without the ending. Such a stem is no
+//! word until an ending follows, so a line whose stem can stand alone comes before it.
 
 use std::cmp::Reverse;
 
@@ -18,6 +22,8 @@ pub struct Line<'a> {
     pub asp: &'a str,
     pub vox: &'a str,
     pub gloss: &'a str,
+    /// Whether the stem is a word without a written ending.
+    pub stands_alone: bool,
 }
 
 /// The gloss of a lexeme. `lemma` is its `lex` without the ending, and `lines` are its stem lines in
@@ -30,8 +36,10 @@ pub fn lexgloss<'a>(lemma: &str, pos: &str, lines: &[Line<'a>]) -> &'a str {
     let imperfect = lines
         .iter()
         .find(|line| pos == "verb" && line.asp == "i" && line.vox == "a");
+    let like_lemma = || not_passive().filter(|line| plain_alef(line.diac) == lemma);
     let chosen = imperfect
-        .or_else(|| not_passive().find(|line| plain_alef(line.diac) == lemma))
+        .or_else(|| like_lemma().find(|line| line.stands_alone))
+        .or_else(|| like_lemma().next())
         // A stem usually has no ة: `مَكْتَب` is the stem of `مَكْتَبَة`. The longest beginning of the
         // lemma counts, and `min_by_key` takes the first of several lines that have it.
         .or_else(|| {
@@ -57,9 +65,33 @@ mod tests {
                 asp,
                 vox,
                 gloss,
+                stands_alone: true,
             })
             .collect();
         lexgloss(lemma, pos, &lines)
+    }
+
+    #[test]
+    fn a_stem_that_needs_an_ending_comes_after_one_that_stands_alone() {
+        let line = |diac, gloss, stands_alone| Line {
+            diac,
+            asp: "na",
+            vox: "na",
+            gloss,
+            stands_alone,
+        };
+        let lines = [
+            line("والِد", "mother", false),
+            line("والِد", "father", true),
+            line("والِد", "parents", false),
+        ];
+        assert_eq!(lexgloss("والِد", "noun", &lines), "father");
+        // It is still nearer to the lemma than a stem with another spelling.
+        let lines = [
+            line("أَوْلاد", "children", true),
+            line("والِد", "mother", false),
+        ];
+        assert_eq!(lexgloss("والِد", "noun", &lines), "mother");
     }
 
     #[test]
