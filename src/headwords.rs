@@ -4,7 +4,7 @@
 //! has written, and it says which dictionaries have a word and how they spell it.
 //!
 //! GoldenDict shows an article only when it is asked for the headword as the dictionary spells it, with
-//! all vowel marks and even with invisible characters. With the preferences that the README asks for,
+//! all vowel marks and even with invisible characters. With the preferences that the manual set-up guide asks for,
 //! it brings both strings into NFC, ignores capitals and drops the punctuation at both ends, but no
 //! more (GoldenDict-ng 26.11.3, src/dict/btreeidx.cc, `findArticles`). So a spelling is stored as it
 //! is, and found under a key without marks and invisible characters.

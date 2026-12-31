@@ -17,7 +17,7 @@ cargo run -- analyze الطلاب                                # readings of a
 
 CI does not run clippy or rustfmt, but the code is currently clean under `cargo clippy --locked --all-targets` and `cargo fmt --check`.
 
-Tests against the real morphology database use `~/.local/share/gd-arabic`, or the folder in `GD_ARABIC_TEST_DATA`. **Without that data they print `skipped: no morphology data` and still pass**, so a green run may not have checked `tests/readings.rs` or the other real-word tests. README "Set-up" step 2 shows how to download and compile the database.
+Tests against the real morphology database use `~/.local/share/gd-arabic`, or the folder in `GD_ARABIC_TEST_DATA`. **Without that data they print `skipped: no morphology data` and still pass**, so a green run may not have checked `tests/readings.rs` or the other real-word tests. `docs/wiki/Manual-Setup.md` step 2 shows how to download and compile the database.
 
 `cargo test` does not cover GoldenDict or Anki themselves. After changing `assets/` or either integration, and before a release, run `tests/sandbox/gate.sh` after a release build. It needs `bwrap`, `hyperfine`, GoldenDict-ng and a real `morph.idx`; see `tests/sandbox/README.md`, also for `--fresh-anki`. If it can't be run, say in the pull request which checks remain.
 
