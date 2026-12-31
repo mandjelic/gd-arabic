@@ -1,0 +1,2 @@
+# A final tab records an empty third field in the reading fixtures.
+tests/data/order/*.tsv whitespace=-blank-at-eol
