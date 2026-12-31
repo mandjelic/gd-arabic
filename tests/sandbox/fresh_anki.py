@@ -149,7 +149,8 @@ def export():
         assert note["modelName"] == MODEL and note["tags"] == ["gd-arabic"]
         assert card["deckName"] == DECK
         fields = {key: entry["value"] for key, entry in note["fields"].items()}
-        assert fields["Sentence"] in card["question"] and fields["Sentence"] in card["answer"]
+        assert (fields["Sentence"] or fields["Word"]) in card["question"]
+        assert fields["Sentence"] in card["answer"]
         assert fields["Root"] and fields["Root"] in card["answer"]
         assert fields["Definition"] and fields["Definition"] in card["answer"]
         assert fields["Definition"] not in card["question"]
@@ -160,6 +161,16 @@ def export():
     assert {key: fields[key] for key in STUDENT} == STUDENT, fields
     assert "ART[W2:" in fields["Definition"] and "W1:" not in fields["Definition"], fields
     print("PASS  first (+) saved one rendered student card with the selected dictionary")
+
+    gate.gd.lookup("I saw الطلاب today", "Arabic")
+    gate.gd.follow(gate.word_link(1))
+    fields = send("GATE-W2")
+    assert fields["Sentence"] == "I saw <b>الطلاب</b> today", fields
+    # The unmarked spelling can also be the verb طالَب.
+    gate.gd.lookup(words.TALIB_KASRA, "Arabic")
+    fields = send("GATE-W2")
+    assert fields["Sentence"] == "" and fields["Word"] == STUDENT["Word"], fields
+    print("PASS  mixed-language context and single-word fallback on rendered cards")
 
     science, flag = words.ILM_SPELLINGS[1:3]
     gate.gd.lookup(f"هذا {science} مفيد", "Arabic")
@@ -189,7 +200,7 @@ def reopened():
     gate.open_student()
     gate.plus("GATE-W2")()
     assert len(gate.answers.new(wait_for=1, timeout=6)) == 1
-    assert len(ask("findNotes", query=f'deck:"{DECK}" note:"{MODEL}"')) == 4
+    assert len(ask("findNotes", query=f'deck:"{DECK}" note:"{MODEL}"')) == 6
     print("PASS  receiver stops with GoldenDict and restarts on lookup")
 
 

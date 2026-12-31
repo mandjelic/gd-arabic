@@ -41,7 +41,7 @@ def isolated_rehearsal(process, config):
 def goldendict_runs(config):
     for name in pathlib.Path("/proc").glob("[0-9]*/comm"):
         try:
-            if name.read_bytes() == b"goldendict\n" and not isolated_rehearsal(name.parent, config):
+            if name.read_bytes() in (b"goldendict\n", b"goldendict-ng\n") and not isolated_rehearsal(name.parent, config):
                 return True
         except OSError:  # This process has ended in the meantime.
             pass

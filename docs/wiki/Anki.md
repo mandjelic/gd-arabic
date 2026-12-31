@@ -32,7 +32,9 @@ changed since setup.
 ## What gets saved
 
 - The front shows the original sentence with the clicked word highlighted, for example ذهب **الطلاب** إلى المكتبة.
-  For a single-word lookup it shows the word.
+  Mixed-language sentences keep their surrounding text. A single-word lookup leaves `Sentence` empty
+  and shows `Word` instead. If you use an existing template, include a fallback such as
+  `{{^Sentence}}{{Word}}{{/Sentence}}` on the front.
 - The back adds the dictionary form (`طالِب`), a short gloss, the root (`طلب`) when known, the word class,
   the parts of the word and the dictionary text. The gloss stays off the GoldenDict panel. It comes from the
   morphology database, with “server” added for the plural `خوادم`. An embedded recording plays from the
@@ -88,7 +90,7 @@ what to do.
 
 GoldenDict exports to the seven fields in [settings](https://github.com/mandjelic/gd-arabic/wiki/Settings). With an external router and
 a custom note type, you can rename those fields or omit optional ones by setting their names to `""`.
-Keep the word as the first field. The [templates](https://github.com/mandjelic/gd-arabic/tree/main/assets/anki/) and optional `create-notetype.py` script
+Keep the word as the first field and give each enabled field a distinct name. The [templates](https://github.com/mandjelic/gd-arabic/tree/main/assets/anki/) and optional `create-notetype.py` script
 are provided for manual integrations.
 
 ## Arabic fonts

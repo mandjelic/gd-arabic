@@ -37,7 +37,10 @@ class AnkiConnect(BaseHTTPRequestHandler):
         result = {
             "version": 6, "modelNames": [MODEL], "deckNames": [DECK],
             "modelFieldNames": "Word Sentence Gloss Definition Root Info Audio SentenceAudio Thumbnail".split(),
-            "modelTemplates": {"Card": {"Front": "{{Sentence}}", "Back": "{{Word}}{{Root}}{{Definition}}"}},
+            "modelTemplates": {"Card": {
+                "Front": "{{Sentence}}{{^Sentence}}{{Word}}{{/Sentence}}",
+                "Back": "{{Word}}{{Root}}{{Definition}}",
+            }},
             "addNote": 123,
         }[action]
         data = json.dumps({"result": result, "error": None}).encode()

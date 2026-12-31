@@ -91,9 +91,40 @@ pub fn rewrite(request: &[u8], options: Options) -> Result<Option<String>, Strin
     if !text::has_arabic(sent.word) {
         return Ok(None);
     }
+    validate_fields(&settings.anki)?;
     let fields = card(&settings, &sent)?;
     fill_in(&mut request["params"]["note"], fields, &settings.anki);
     Ok(Some(request.to_string()))
+}
+
+/// Only validate the router's destinations once we know this is an Arabic request.
+fn validate_fields(anki: &Anki) -> Result<(), String> {
+    if anki.word.trim().is_empty() {
+        return Err("[anki] word must name a field in config.toml".into());
+    }
+    let mut seen = HashMap::new();
+    for (key, name) in [
+        ("word", &anki.word),
+        ("sentence", &anki.sentence),
+        ("gloss", &anki.gloss),
+        ("definition", &anki.definition),
+        ("root", &anki.root),
+        ("info", &anki.info),
+        ("audio", &anki.audio),
+    ] {
+        if name.is_empty() {
+            continue;
+        }
+        if name.trim() != name {
+            return Err(format!(
+                "[anki] remove surrounding whitespace from {key} in config.toml"
+            ));
+        }
+        if let Some(previous) = seen.insert(name, key) {
+            return Err(format!("[anki] {previous} and {key} both use field \"{name}\". Choose distinct names in config.toml."));
+        }
+    }
+    Ok(())
 }
 
 /// The fields of the note that is to be added, `None` when the request is another one.
@@ -207,7 +238,8 @@ fn with_directions(text: &str) -> String {
         if is_english_behind_arabic(line) {
             marked.push(LEFT_TO_RIGHT_MARK);
         }
-        marked.push_str(line);
+        // Only the line breaks are HTML. The dictionary text itself is plain text.
+        marked.push_str(&html_escape(line));
     }
     marked
 }
@@ -250,9 +282,15 @@ fn is_in_block(text: &str, block: [String; 2]) -> bool {
 /// The sentence as HTML, with `<b>` around each selected word. The tag is never inside a word, because
 /// that can break the joining of its letters.
 ///
-/// It is empty when no word is selected, and when there is only one: a word is no sentence.
+/// A standalone word with punctuation has no context. Other scripts and numbers do count.
 fn marked_sentence(sentence: &Sentence, subject: &Subject) -> String {
-    if subject.selected.is_empty() || sentence.only_word().is_some() {
+    let Some(first) = subject.selected.first() else {
+        return String::new();
+    };
+    let has_context = sentence.pieces.iter().enumerate().any(|(place, piece)| {
+        place != first.place && piece.token.text.chars().any(char::is_alphanumeric)
+    });
+    if !has_context {
         return String::new();
     }
     let pieces = sentence.pieces.iter().enumerate();

@@ -17,7 +17,7 @@ use super::{card, collection, fill_in, http, setup, Sent};
 use crate::cli::catch_panic;
 use crate::gd::{config::Config, is_goldendict};
 use crate::settings::Settings;
-use crate::text::{has_arabic, html_escape};
+use crate::text::has_arabic;
 
 const PING: &str = "gd-arabic-ping";
 
@@ -183,12 +183,7 @@ fn transform(settings: &Settings, input: &Value) -> Result<Value, String> {
     if !has_arabic(sent.word) {
         return Err("choose an Arabic word first".into());
     }
-    let mut fields = card(settings, &sent)?;
-    // GoldenDict sends plain text with just the line breaks converted to HTML.
-    if let Some(definition) = fields.get_mut(&anki.definition) {
-        let text = definition.as_str().unwrap_or_default();
-        *definition = Value::String(html_escape(text).replace("&lt;br&gt;", "<br>"));
-    }
+    let fields = card(settings, &sent)?;
     let mut note = json!({"audio":audio(&input["audio"])});
     fill_in(&mut note, fields, anki);
     Ok(note)

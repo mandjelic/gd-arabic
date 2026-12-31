@@ -33,6 +33,34 @@ def ask(url, body):
     return answer["result"]
 
 
+def shows_on_front(front, field):
+    """Match the two lookup modes checked by setup-anki, including nested sections."""
+    sections = []
+    shown = False
+    for part in front.split("{{")[1:]:
+        tag, end, _ = part.partition("}}")
+        if not end:
+            return False
+        tag = tag.strip()
+        if tag.startswith(("#", "^")):
+            name = tag[1:]
+            present = name == "Word" or (name == "Sentence" and field == "Sentence")
+            active = name in ("Word", "Sentence") and present == tag.startswith("#")
+            sections.append((name, active))
+        elif tag.startswith("/"):
+            if not sections or sections.pop()[0] != tag[1:]:
+                return False
+        elif tag.removeprefix("text:") == field and all(active for _, active in sections):
+            shown = True
+    return shown and not sections
+
+
+def compatible(card):
+    front, back = card.get("Front", ""), card.get("Back", "")
+    return (shows_on_front(front, "Sentence") and shows_on_front(front, "Word")
+            and all(tag in back for tag in ("{{Word}}", "{{Root}}", "{{Definition}}")))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default="http://127.0.0.1:8765", help="address of AnkiConnect (default: %(default)s)")
@@ -54,12 +82,16 @@ def main():
         fields = ask(options.url, request("modelFieldNames", modelName=options.name))
         print(f'There is a note type "{options.name}" already, and nothing was changed.')
         print(f"Its fields are: {', '.join(fields)}")
+        if fields not in (FIELDS, FIELDS[:7]):
+            sys.exit(f"The Arabic card needs these instead: {', '.join(FIELDS)}")
+        templates = ask(options.url, request("modelTemplates", modelName=options.name))
+        if not any(compatible(card) for card in templates.values()):
+            sys.exit("The front needs Sentence and a Word fallback when Sentence is empty. "
+                     "The back needs Word, Root and Definition. Choose another name with --name.")
         if fields == FIELDS[:7]:
             print("Legacy note type. Add SentenceAudio and Thumbnail for video cards.")
-            return
-        if fields != FIELDS:
-            sys.exit(f"The Arabic card needs these instead: {', '.join(FIELDS)}")
-        print("These are the nine fields of the Arabic card.")
+        else:
+            print("These are the nine fields of the Arabic card.")
 
 
 if __name__ == "__main__":
