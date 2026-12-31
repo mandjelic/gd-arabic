@@ -1,0 +1,27 @@
+Connecting gd-arabic to GoldenDict-ng on Windows
+
+1. Add your Arabic dictionaries to a group named Arabic. Wait for GoldenDict
+   to finish building the headword cache and quit it completely.
+2. Open the gd-arabic Command prompt from Start. Run
+   gd-arabic index && gd-arabic links
+3. In GoldenDict, open Edit > Dictionaries > Sources > Morphology.
+   Use the hunspell folder under %LOCALAPPDATA%\gd-arabic and enable
+   Arabic (GDARABIC) Morphology. If you already use another folder,
+   copy ar_GDARABIC.aff and ar_GDARABIC.dic into it after each rebuild.
+4. Under Sources > Programs, add an enabled HTML program. Run
+   where gd-arabic.exe
+   in the gd-arabic Command prompt. Use that full path in double quotes
+   followed by a space and these arguments:
+   --word %GDWORD% --sentence %GDSEARCH%
+5. In Groups, put the program first and the morphology entry last in Arabic.
+   Enable Ignore punctuation and disable Ignore diacritics in Preferences.
+   Run gd-arabic doctor in the gd-arabic Command prompt to check setup.
+
+Optional Anki export
+Quit GoldenDict fully. Start Anki with AnkiConnect and run gd-arabic setup-anki
+in the gd-arabic Command prompt. Open gd-arabic > Anki receiver from Start
+and leave its window open while using GoldenDict. Close it when finished.
+
+Settings live in %APPDATA%\gd-arabic\config.toml. For portable GoldenDict,
+set gd_config and gd_index_dir there to its config file and index directory.
+Uninstalling leaves your data and dictionary settings in place.

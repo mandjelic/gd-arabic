@@ -3,131 +3,163 @@
 //! Start on the first Arabic lookup, keep the socket for the lifetime of that
 //! GoldenDict process, and accept only its small subset of AnkiConnect.
 
-use std::fs;
-use std::io::{self, ErrorKind};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::{AsFd, OwnedFd};
-use std::os::unix::process::CommandExt;
-use std::process::{Command, Stdio};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
-use rustix::event::{poll, PollFd, PollFlags};
-use rustix::process::{getppid, pidfd_open, Pid, PidfdFlags};
 use serde_json::{json, Value};
 
 use super::{card, collection, fill_in, http, setup, Sent};
 use crate::cli::catch_panic;
 use crate::gd::config::Config;
-use crate::settings::{Options, Settings};
+use crate::settings::Settings;
 use crate::text::{has_arabic, html_escape};
 
 const PING: &str = "gd-arabic-ping";
 
-fn is_goldendict(pid: Pid) -> bool {
-    fs::read_to_string(format!("/proc/{}/comm", pid.as_raw_nonzero()))
-        .is_ok_and(|s| matches!(s.trim(), "goldendict" | "goldendict-ng"))
-}
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{serve, start};
 
-/// Returning the page must not wait for Anki. Bind before spawning, so an
-/// immediate click can queue even while the new process is starting up.
-pub(crate) fn start(settings: &Settings) -> Result<(), String> {
-    let Some(parent) = getppid().filter(|&pid| is_goldendict(pid)) else {
-        return Ok(());
-    };
-    if !settings.anki.router_file.is_empty() {
-        return Ok(());
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::*;
+    use crate::settings::Options;
+    use rustix::event::{poll, PollFd, PollFlags};
+    use rustix::process::{getppid, pidfd_open, Pid, PidfdFlags};
+    use std::fs;
+    use std::io::{self, ErrorKind};
+    use std::os::fd::{AsFd, OwnedFd};
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use std::time::Duration;
+
+    fn is_goldendict(pid: Pid) -> bool {
+        fs::read_to_string(format!("/proc/{}/comm", pid.as_raw_nonzero()))
+            .is_ok_and(|s| matches!(s.trim(), "goldendict" | "goldendict-ng"))
     }
-    let Ok(config) = Config::read(&settings.gd_config) else {
-        return Ok(());
-    };
-    let Some(port) = setup::receiver_port(&settings.anki, &config.anki)? else {
-        return Ok(());
-    };
-    let address = http::address(port);
-    let pid = parent.as_raw_nonzero().get();
-    let socket = match TcpListener::bind(address) {
-        Ok(socket) => socket,
-        Err(error) if error.kind() == ErrorKind::AddrInUse => {
-            let pong = http::post(port, &json!({"action":PING}), Duration::from_millis(300));
-            if pong == Ok(json!({"goldendict":pid})) {
-                return Ok(());
+
+    /// Returning the page must not wait for Anki. Bind before spawning, so an
+    /// immediate click can queue even while the new process is starting up.
+    pub(crate) fn start(settings: &Settings) -> Result<(), String> {
+        let Some(parent) = getppid().filter(|&pid| is_goldendict(pid)) else {
+            return Ok(());
+        };
+        if !settings.anki.router_file.is_empty() {
+            return Ok(());
+        }
+        let Ok(config) = Config::read(&settings.gd_config) else {
+            return Ok(());
+        };
+        let Some(port) = setup::receiver_port(&settings.anki, &config.anki)? else {
+            return Ok(());
+        };
+        let address = http::address(port);
+        let pid = parent.as_raw_nonzero().get();
+        let socket = match TcpListener::bind(address) {
+            Ok(socket) => socket,
+            Err(error) if error.kind() == ErrorKind::AddrInUse => {
+                let pong = http::post(port, &json!({"action":PING}), Duration::from_millis(300));
+                if pong == Ok(json!({"goldendict":pid})) {
+                    return Ok(());
+                }
+                return Err(format!(
+                    "another process is using {address}. Check gd-arabic setup-anki."
+                ));
             }
-            return Err(format!(
-                "another process is using {address}. Check gd-arabic setup-anki."
-            ));
+            Err(error) => return Err(format!("cannot listen on {address}: {error}")),
+        };
+        let binary = std::env::current_exe().map_err(|e| e.to_string())?;
+        Command::new(binary)
+            .arg("--anki-receiver")
+            .arg(pid.to_string())
+            .arg(&settings.config_file)
+            .arg(&settings.data_dir)
+            .stdin(Stdio::from(OwnedFd::from(socket)))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .map_err(|e| format!("cannot start Anki receiver: {e}"))?;
+        Ok(())
+    }
+
+    /// Private invocation, with the already bound loopback listener on stdin.
+    /// A pidfd wakes us on shutdown without a timer or the risk of PID reuse.
+    pub(crate) fn serve() -> Result<(), String> {
+        let mut args = std::env::args_os().skip(2);
+        let pid = args
+            .next()
+            .and_then(|s| s.to_str()?.parse::<i32>().ok())
+            .filter(|&n| n > 0)
+            .and_then(Pid::from_raw)
+            .ok_or("missing GoldenDict process")?;
+        let lifetime = pidfd_open(pid, PidfdFlags::empty()).map_err(|e| e.to_string())?;
+        if !is_goldendict(pid) {
+            return Err("GoldenDict has exited".into());
         }
-        Err(error) => return Err(format!("cannot listen on {address}: {error}")),
-    };
-    let binary = std::env::current_exe().map_err(|e| e.to_string())?;
-    Command::new(binary)
-        .arg("--anki-receiver")
-        .arg(pid.to_string())
-        .arg(&settings.config_file)
-        .arg(&settings.data_dir)
-        .stdin(Stdio::from(OwnedFd::from(socket)))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .map_err(|e| format!("cannot start Anki receiver: {e}"))?;
-    Ok(())
+        let settings = Settings::load(Options {
+            config_file: Some(args.next().ok_or("missing configuration")?.into()),
+            data_dir: Some(args.next().ok_or("missing data folder")?.into()),
+            ..Options::default()
+        })?;
+        let config = Config::read(&settings.gd_config)?;
+        let port =
+            setup::receiver_port(&settings.anki, &config.anki)?.ok_or("receiver disabled")?;
+        let listener = TcpListener::from(
+            io::stdin()
+                .as_fd()
+                .try_clone_to_owned()
+                .map_err(|e| e.to_string())?,
+        );
+        if listener.local_addr().ok() != Some(http::address(port)) {
+            return Err("missing local socket".into());
+        }
+        let mut fds = [
+            PollFd::new(&lifetime, PollFlags::IN),
+            PollFd::new(&listener, PollFlags::IN),
+        ];
+        loop {
+            match poll(&mut fds, None) {
+                Err(rustix::io::Errno::INTR) => continue,
+                Err(error) => return Err(error.to_string()),
+                Ok(_) if !fds[0].revents().is_empty() => break,
+                Ok(_) if !fds[1].revents().contains(PollFlags::IN) => break,
+                Ok(_) => {}
+            }
+            match listener.accept() {
+                Ok((stream, _)) => handle(stream, &settings, port, pid.as_raw_nonzero().get()),
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error.to_string()),
+            }
+        }
+        Ok(())
+    }
 }
 
-/// Private invocation, with the already bound loopback listener on stdin.
-/// A pidfd wakes us on shutdown without a timer or the risk of PID reuse.
+// Windows has no pidfd or inherited Unix listener. Keep the receiver in
+// the foreground so the user can stop it by closing the console.
+#[cfg(windows)]
 pub(crate) fn serve() -> Result<(), String> {
-    let mut args = std::env::args_os().skip(2);
-    let pid = args
-        .next()
-        .and_then(|s| s.to_str()?.parse::<i32>().ok())
-        .filter(|&n| n > 0)
-        .and_then(Pid::from_raw)
-        .ok_or("missing GoldenDict process")?;
-    let lifetime = pidfd_open(pid, PidfdFlags::empty()).map_err(|e| e.to_string())?;
-    if !is_goldendict(pid) {
-        return Err("GoldenDict has exited".into());
-    }
-    let settings = Settings::load(Options {
-        config_file: Some(args.next().ok_or("missing configuration")?.into()),
-        data_dir: Some(args.next().ok_or("missing data folder")?.into()),
-        ..Options::default()
-    })?;
+    let settings = Settings::load(Default::default())?;
     let config = Config::read(&settings.gd_config)?;
-    let port = setup::receiver_port(&settings.anki, &config.anki)?.ok_or("receiver disabled")?;
-    let listener = TcpListener::from(
-        io::stdin()
-            .as_fd()
-            .try_clone_to_owned()
-            .map_err(|e| e.to_string())?,
-    );
-    if listener.local_addr().ok() != Some(http::address(port)) {
-        return Err("missing local socket".into());
-    }
-    let mut fds = [
-        PollFd::new(&lifetime, PollFlags::IN),
-        PollFd::new(&listener, PollFlags::IN),
-    ];
-    loop {
-        match poll(&mut fds, None) {
-            Err(rustix::io::Errno::INTR) => continue,
-            Err(error) => return Err(error.to_string()),
-            Ok(_) if !fds[0].revents().is_empty() => break,
-            Ok(_) if !fds[1].revents().contains(PollFlags::IN) => break,
-            Ok(_) => {}
-        }
-        match listener.accept() {
-            Ok((stream, _)) => handle(stream, &settings, port, pid),
-            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error.to_string()),
-        }
+    let port = setup::receiver_port(&settings.anki, &config.anki)?
+        .ok_or("Run gd-arabic setup-anki first.")?;
+    let listener = TcpListener::bind(http::address(port)).map_err(|e| e.to_string())?;
+    eprintln!("Anki receiver listening on 127.0.0.1:{port}. Close this window to stop.");
+    for stream in listener.incoming() {
+        handle(
+            stream.map_err(|e| e.to_string())?,
+            &settings,
+            port,
+            std::process::id() as i32,
+        );
     }
     Ok(())
 }
 
-fn handle(mut stream: TcpStream, settings: &Settings, port: u16, pid: Pid) {
+fn handle(mut stream: TcpStream, settings: &Settings, port: u16, pid: i32) {
     let result = http::receive(&mut stream, port).and_then(|request| {
         if request["action"] == PING {
-            return Ok(json!({"goldendict":pid.as_raw_nonzero().get()}));
+            return Ok(json!({"goldendict":pid}));
         }
         catch_panic(|| send(settings, &request))
     });
@@ -213,7 +245,9 @@ fn audio(input: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::Options;
     use crate::{common, headwords, morph};
+    use std::fs;
 
     fn settings(folder: &std::path::Path) -> Settings {
         let mut settings = Settings::load(Options {
