@@ -1,4 +1,4 @@
-; Build from the repository with ISCC /DVersion=0.2.0 packaging\windows.iss
+; Build from the repository with ISCC /DVersion=0.2.1 packaging\windows.iss
 [Setup]
 AppId=gd-arabic
 AppName=gd-arabic

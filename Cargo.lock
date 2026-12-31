@@ -126,7 +126,7 @@ checksum = "7ab85b9b05e3978cc9a9cf8fea7f01b494e1a09ed3037e16ba39edc7a29eb61a"
 
 [[package]]
 name = "gd-arabic"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "assert_cmd",
  "fst",
@@ -143,6 +143,7 @@ dependencies = [
  "tempfile",
  "toml",
  "unicode-normalization",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

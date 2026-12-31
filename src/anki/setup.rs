@@ -212,7 +212,13 @@ pub(crate) fn setup(
         ));
     } else {
         let backup = save(&path, &original, &updated)?;
-        report.push_str(&format!("backed up GoldenDict settings to {}\nGoldenDict will use gd-arabic at {address} on the next Arabic lookup.\n",backup.display()));
+        report.push_str(&format!(
+            "backed up GoldenDict settings to {}\nGoldenDict will use gd-arabic at {address}.\n",
+            backup.display()
+        ));
+    }
+    if !dry_run {
+        report.push_str("The receiver starts automatically on your first Arabic lookup in GoldenDict. Keep Anki open when you click (+).\n");
     }
     Ok(report)
 }

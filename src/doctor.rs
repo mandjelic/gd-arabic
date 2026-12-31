@@ -140,7 +140,7 @@ pub fn examine(
         .map(|cfg| crate::anki::receiver_port(&settings.anki, &cfg.anki));
     lines.push(match receiver {
         Some(Ok(Some(port))) => Level::Ok.line(format!(
-            "built-in Anki receiver on 127.0.0.1:{port}, AnkiConnect on 127.0.0.1:{}",
+            "built-in Anki receiver starts on the first Arabic lookup (127.0.0.1:{port}). Keep Anki open with AnkiConnect on 127.0.0.1:{}.",
             settings.anki.connect_port
         )),
         Some(Err(error)) => Level::Warn.line(error),

@@ -7,6 +7,18 @@ Connecting gd-arabic to GoldenDict-ng on Windows
    as they are. Existing group members stay in place.
 3. Open GoldenDict and select Arabic.
 
+Saving cards in Anki
+If you chose Anki during setup, keep Anki open and click (+) beside a
+dictionary entry. The first Arabic lookup starts the receiver in the
+background. It stops when you quit GoldenDict.
+
+To enable this later, quit GoldenDict with Ctrl+Q. Start Anki with AnkiConnect
+and run gd-arabic setup-anki in the gd-arabic Command prompt. Reopen GoldenDict
+and look up an Arabic word. Check the Arabic Mining deck after clicking (+).
+
+If automatic startup fails, open Start > gd-arabic > Anki receiver and leave
+that window open while saving cards. Close it before upgrading gd-arabic.
+
 The gd-arabic Command prompt in Start also accepts gd-arabic setup --dry-run
 to preview changes and gd-arabic uninstall to undo setup. Run it before
 removing the program. It keeps your dictionaries, indexes and Anki cards.
@@ -36,11 +48,6 @@ Manual alternative for a shared morphology folder
 5. In Groups, put the program first and the morphology entry last in Arabic.
    Enable Ignore punctuation and disable Ignore diacritics in Preferences.
    Run gd-arabic doctor in the gd-arabic Command prompt to check setup.
-
-Optional Anki export
-Quit GoldenDict fully. Start Anki with AnkiConnect and run gd-arabic setup-anki
-in the gd-arabic Command prompt. Open gd-arabic > Anki receiver from Start
-and leave its window open while using GoldenDict. Close it when finished.
 
 Settings live in %APPDATA%\gd-arabic\config.toml. For portable GoldenDict,
 set gd_config and gd_index_dir there to its config file and index directory.
