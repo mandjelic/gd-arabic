@@ -13,7 +13,7 @@ mod http;
 mod receiver;
 mod setup;
 
-pub(crate) use receiver::{serve, start};
+pub(crate) use receiver::{failure_file, serve, start};
 pub(crate) use setup::{edit as edit_settings, prepare, receiver_port, setup};
 
 use std::collections::HashMap;

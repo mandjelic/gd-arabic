@@ -45,18 +45,22 @@ fn length(headers: &[Header<'_>]) -> Result<usize, String> {
         .ok_or_else(|| "missing, invalid or excessive Content-Length".into())
 }
 
+fn time_left(deadline: Instant) -> Result<Duration, String> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .filter(|left| !left.is_zero())
+        .ok_or_else(|| "HTTP request timed out".into())
+}
+
 fn read_message(
     stream: &mut TcpStream,
-    timeout: Duration,
+    deadline: Instant,
     headers: impl FnOnce(&[u8]) -> Result<usize, String>,
 ) -> Result<Value, String> {
-    let deadline = Instant::now() + timeout;
     let mut data = Vec::new();
     let mut chunk = [0; 8192];
     let mut receive = |data: &mut Vec<u8>| -> Result<(), String> {
-        let left = deadline
-            .checked_duration_since(Instant::now())
-            .ok_or("HTTP request timed out")?;
+        let left = time_left(deadline)?;
         stream.set_read_timeout(Some(left)).map_err(io_error)?;
         let n = stream.read(&mut chunk).map_err(io_error)?;
         if n == 0 {
@@ -104,7 +108,9 @@ fn request_length(bytes: &[u8], port: u16) -> Result<usize, String> {
 }
 
 pub(super) fn receive(stream: &mut TcpStream, port: u16) -> Result<Value, String> {
-    read_message(stream, TIMEOUT, |bytes| request_length(bytes, port))
+    read_message(stream, Instant::now() + TIMEOUT, |bytes| {
+        request_length(bytes, port)
+    })
 }
 
 pub(super) fn reply(mut stream: TcpStream, result: Result<Value, String>) {
@@ -117,13 +123,20 @@ pub(super) fn reply(mut stream: TcpStream, result: Result<Value, String>) {
     let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
 }
 
-pub(super) fn post(port: u16, request: &Value, timeout: Duration) -> Result<Value, String> {
+/// What the other side answered: its result, or the error that it reported itself.
+type Answer = Result<Value, String>;
+
+/// The outer error means that there was no usable answer. The request may still have been carried out.
+fn exchange(port: u16, request: &Value, deadline: Instant) -> Result<Answer, String> {
     let address = address(port);
-    let mut stream = TcpStream::connect_timeout(&address, timeout).map_err(io_error)?;
-    stream.set_write_timeout(Some(timeout)).map_err(io_error)?;
+    let mut stream =
+        TcpStream::connect_timeout(&address, time_left(deadline)?).map_err(io_error)?;
+    stream
+        .set_write_timeout(Some(time_left(deadline)?))
+        .map_err(io_error)?;
     let body = request.to_string();
     write!(stream, "POST / HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).map_err(io_error)?;
-    let mut response = read_message(&mut stream, timeout, |bytes| {
+    let mut response = read_message(&mut stream, deadline, |bytes| {
         let mut headers = [EMPTY_HEADER; 32];
         let mut res = Response::new(&mut headers);
         if !res.parse(bytes).is_ok_and(|status| status.is_complete()) || res.code != Some(200) {
@@ -132,16 +145,30 @@ pub(super) fn post(port: u16, request: &Value, timeout: Duration) -> Result<Valu
         length(res.headers)
     })?;
     match response.get("error") {
-        Some(Value::Null) if response.get("result").is_some() => Ok(response["result"].take()),
-        Some(Value::String(error)) => Err(error.clone()),
+        Some(Value::Null) if response.get("result").is_some() => Ok(Ok(response["result"].take())),
+        Some(Value::String(error)) => Ok(Err(error.clone())),
         _ => Err("invalid AnkiConnect reply".into()),
     }
 }
 
-pub(super) fn ask(port: u16, action: &str, params: Value) -> Result<Value, String> {
+pub(super) fn post(port: u16, request: &Value, timeout: Duration) -> Answer {
+    exchange(port, request, Instant::now() + timeout)?
+}
+
+pub(super) fn ask(port: u16, action: &str, params: Value) -> Answer {
+    ask_until(port, action, params, Instant::now() + TIMEOUT)
+}
+
+/// `ask` for a caller that itself waits only until `deadline`.
+pub(super) fn ask_until(port: u16, action: &str, params: Value, deadline: Instant) -> Answer {
     let request = json!({"action":action, "version":6, "params":params});
-    post(port, &request, TIMEOUT)
-        .map_err(|error| format!("AnkiConnect at {} ({action}): {error}. Check that Anki is open with AnkiConnect enabled.", address(port)))
+    let anki = format!("AnkiConnect at {} ({action})", address(port));
+    match exchange(port, &request, deadline) {
+        Ok(answer) => answer.map_err(|error| format!("{anki}: {error}")),
+        Err(error) => Err(format!(
+            "{anki}: {error}. Check that Anki is open with AnkiConnect enabled."
+        )),
+    }
 }
 
 #[cfg(test)]

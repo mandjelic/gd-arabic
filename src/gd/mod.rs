@@ -16,3 +16,24 @@ pub(crate) fn is_goldendict(name: &str) -> bool {
         matches!(name, "goldendict" | "goldendict-ng")
     }
 }
+
+/// Whether a GoldenDict is running. It writes its settings on exit, over any change made meanwhile.
+pub(crate) fn running() -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        let system = std::env::var_os("SystemRoot").ok_or("Cannot find Windows")?;
+        let tasklist = std::path::PathBuf::from(system).join("System32/tasklist.exe");
+        let output = std::process::Command::new(tasklist)
+            .args(["/FO", "CSV", "/NH"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !output.status.success() {
+            return Err("Cannot check running programs".into());
+        }
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| is_goldendict(line.split(',').next().unwrap_or("").trim_matches('"'))))
+    }
+    #[cfg(not(windows))]
+    Ok(crate::doctor::goldendict_start(std::path::Path::new("/proc")).is_some())
+}

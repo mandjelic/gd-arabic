@@ -57,12 +57,15 @@ Windows, you can keep your settings and skip the receiver shortcut after upgradi
 The receiver accepts Arabic cards and GoldenDict's Anki search on `127.0.0.1:8767`. It talks to
 AnkiConnect on `127.0.0.1:8765` with AnkiConnect's default settings. It checks the open profile on each
 export, so make sure the right profile is active. It does not queue or retry failed sends.
+GoldenDict waits only 3 seconds, so when Anki is slow the receiver gives up in time without saving, and you
+can click **(+)** again. If Anki was already saving the card, it can still appear, so check there first.
 
 If automatic startup fails on Windows, open **Start → gd-arabic → Anki receiver** and leave that
 window open while saving cards. Close it before rerunning setup so the port is available.
 
-If an export fails, check that Anki is open, run `gd-arabic doctor` to check the local configuration, and
-run `gd-arabic setup-anki --dry-run` with GoldenDict closed to check AnkiConnect. If port 8767 is taken,
+If an export fails, check that Anki is open and run `gd-arabic doctor`. It shows the reason of the last failure
+and checks the local configuration. To check AnkiConnect, quit GoldenDict and run
+`gd-arabic setup-anki --dry-run`. If port 8767 is taken,
 choose a free port with `gd-arabic setup-anki --listen-port 8877`. If you changed AnkiConnect's own port,
 set `connect_port` in `config.toml` to match it. Keep the two ports distinct. Restart GoldenDict after
 changing these settings. Automatic startup on Linux requires kernel 5.3 or newer.

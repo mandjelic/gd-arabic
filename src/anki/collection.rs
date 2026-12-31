@@ -78,7 +78,7 @@ pub(super) fn prepare(anki: &Anki, dry_run: bool) -> Result<String, String> {
     })
 }
 
-fn prepare_with(
+pub(super) fn prepare_with(
     anki: &Anki,
     dry_run: bool,
     mut ask: impl FnMut(&str, Value) -> Result<Value, String>,

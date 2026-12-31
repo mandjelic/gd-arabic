@@ -2,7 +2,7 @@ For contributors. Read [CONTRIBUTING.md](https://github.com/mandjelic/gd-arabic/
 
 ## Tests
 
-Run `cargo test --locked` for the Rust suite. Tests with real Arabic data use `~/.local/share/gd-arabic`
+Run `cargo test --locked` for the Rust suite. On Linux it also needs `python3`. Tests with real Arabic data use `~/.local/share/gd-arabic`
 by default. Set `GD_ARABIC_TEST_DATA` to a separate data folder if your installed index is from an
 older version. Use `GD_ARABIC_TEST_DATA= cargo test --locked` to run with the built-in fixtures alone.
 The [sandbox instructions](https://github.com/mandjelic/gd-arabic/blob/main/tests/sandbox/README.md)

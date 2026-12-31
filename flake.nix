@@ -23,6 +23,7 @@
             # Avoid linking every test with the release profile’s full LTO.
             checkType = "debug";
             GD_ARABIC_TEST_DATA = "";
+            nativeCheckInputs = [ pkgs.python3 ]; # tests/receiver.rs
             meta = {
               mainProgram = "gd-arabic";
               license = pkgs.lib.licenses.gpl3Plus;
