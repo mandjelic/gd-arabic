@@ -314,7 +314,7 @@ fn edit(
                     && !(target.exists()
                         && fs::canonicalize(&link).ok() == fs::canonicalize(&target).ok())
                 {
-                    return Err(format!("Keeping your existing morphology folder. Link {} to {} as described in README step 5, then retry.",link.display(),target.display()));
+                    return Err(format!("Keeping your existing morphology folder. Link {} to {} as described in step 5 of https://github.com/mandjelic/gd-arabic/wiki/Manual-Setup, then retry.",link.display(),target.display()));
                 }
             }
         }

@@ -13,7 +13,7 @@ mkdir -p dist
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 mkdir "$stage/gd-arabic"
-git archive HEAD assets docs/wiki/Video-Integration.md | tar -x -C "$stage/gd-arabic"
+git archive HEAD assets docs/wiki | tar -x -C "$stage/gd-arabic"
 cp packaging/linux.sh "$stage/gd-arabic/install.sh"
 cp README.md LICENSE "$stage/gd-arabic/"
 install -m755 "$binary" "$stage/gd-arabic/gd-arabic"
