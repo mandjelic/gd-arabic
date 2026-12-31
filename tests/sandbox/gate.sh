@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Rehearse gd-arabic in a GoldenDict that can't reach the one of the user. README.md in this folder says what it needs.
-# usage: gate.sh [FOLDER]     FOLDER is emptied first. It has to be below ~/.cache/gd-arabic-dev/sandbox/
+# usage: gate.sh [--fresh-anki ANKICONNECT_DIR] [FOLDER]     FOLDER is emptied first. It has to be below ~/.cache/gd-arabic-dev/sandbox/
 set -euo pipefail
 
 harness=$(dirname "$(readlink -f "$0")")
@@ -14,6 +14,13 @@ stop() {
   exit 1
 }
 
+addon=
+if [ "${1:-}" = --fresh-anki ]; then
+  [ $# -ge 2 ] && [ -f "$2/__init__.py" ] || stop "give the directory of the AnkiConnect add-on"
+  [ -x /usr/bin/anki ] || stop "there is no /usr/bin/anki"
+  addon=$2
+  shift 2
+fi
 [ $# -le 1 ] || stop "give one folder at most"
 folder=$(realpath -m -- "${1-$work/sandbox/sb}") || stop "this is no folder: '$1'"
 # The real path is compared: a path as it was typed could lead out again with a `..` or a link.
@@ -22,7 +29,9 @@ case $folder in
   *) stop "$folder is not below $work/sandbox/, so it is not emptied" ;;
 esac
 
-for name in bwrap goldendict hyperfine python3; do
+required=(bwrap goldendict python3)
+[ -n "$addon" ] || required+=(hyperfine)
+for name in "${required[@]}"; do
   [ -x "/usr/bin/$name" ] || stop "there is no /usr/bin/$name"
 done
 program=$repository/target/release/gd-arabic
@@ -36,7 +45,17 @@ rm -rf -- "$folder"
 mkdir -p "$folder"/{home/.local/bin,xdg/data/gd-arabic,dicts,mdx,logs}
 cp "$program" "$folder/home/.local/bin/"
 cp "$morph" "$folder/xdg/data/gd-arabic/"
-cp -r "$repository/assets" "$folder/"
+mkdir "$folder/assets"
+cp -r "$repository/assets"/{goldendict,install} "$folder/assets/"
+if [ -n "$addon" ]; then
+  # Code only. No add-on preferences, profile, network access or external router.
+  dest=$folder/Anki2/addons21/2055492159
+  mkdir -p "$dest"
+  cp "$addon"/{__init__.py,edit.py,util.py,web.py} "$dest/"
+  echo '{"apiKey":null,"apiLogPath":null,"webBindAddress":"127.0.0.1","webBindPort":8765,"webCorsOriginList":["http://localhost"],"ignoreOriginList":[]}' > "$dest/config.json"
+else
+  cp -r "$repository/assets/anki" "$folder/assets/"
+fi
 
 # An MDX file needs a program that writes the format. It gets a Python environment of its own, and pip keeps no copy of
 # it in ~/.cache/pip.
@@ -50,7 +69,10 @@ make_mdx() {
     && "$environment/bin/mdict" --title title.txt --description description.txt -a GATE-W3.txt GATE-W3.mdx \
     && mv GATE-W3.mdx "$folder/dicts/"
 }
-(make_mdx) > "$folder/logs/mdx.txt" 2>&1 || echo "GATE-W3.mdx could not be made: see $folder/logs/mdx.txt" >&2
+if ! (make_mdx) > "$folder/logs/mdx.txt" 2>&1; then
+  [ -z "$addon" ] || stop "the fresh Anki test needs the sample MDX. See $folder/logs/mdx.txt"
+  echo "GATE-W3.mdx could not be made: see $folder/logs/mdx.txt" >&2
+fi
 
 # It runs in the background, because bash would only react to a signal after a command in the foreground has ended.
 SANDBOX_DIR=$folder "$harness/gd-sandbox.sh" /tmp/harness/gate_session.sh &

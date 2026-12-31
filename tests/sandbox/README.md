@@ -6,11 +6,36 @@ GoldenDict shows and sends to Anki with what has to be there. It takes about a m
 change of `assets/`, and when a new version of GoldenDict is out:
 
 ```sh
-cargo build --release
+cargo build --locked --release
 tests/sandbox/gate.sh
 ```
 
-`cargo test` never starts it.
+`cargo test` never starts the sandbox.
+
+## Fresh Anki installation
+
+After installing Anki and [AnkiConnect](https://ankiweb.net/shared/info/2055492159) locally,
+run this from the project root. Adjust the last argument if your add-on is elsewhere.
+
+```sh
+cargo build --locked --release
+tests/sandbox/gate.sh --fresh-anki "$HOME/.local/share/Anki2/addons21/2055492159"
+```
+
+This mode uses the system Anki executable and its Python modules. It copies only the four Python
+source files of AnkiConnect into an empty profile with fresh settings. Anki starts inside the
+sandbox after the isolation checks pass. There is no external router, saved profile or copy of
+`assets/anki` inside the test installation. GoldenDict reads the generated morphology folder directly.
+
+The test checks refusal while Anki is closed, conflicting ports and note types, an existing router,
+a dry run, creation of the deck and seven fields, backups, reruns and port changes. It clicks **(+)**
+in GoldenDict and reads the saved notes and rendered cards back through AnkiConnect. It checks
+`الطلاب`, a manual selection under **Other meanings**, and `بِسْمِ` with its original marks.
+It closes GoldenDict, verifies the receiver has stopped and exports again after restarting.
+The four test notes stay in the sandbox. This mode requires the sample MDX. It skips the
+multilingual checks and the speed measurement, so it does not need `hyperfine` or `ja_JP`.
+
+## Multilingual router
 
 Row G15 measures how long gd-arabic takes. It fails when the computer is busy with something else, for example with a
 build. So start the gate when nothing else is running.
@@ -41,7 +66,7 @@ give one copy on the card. A different definition with the same reading should r
 
 ## What you see
 
-One line for each of the 19 rows, `PASS`, `FAIL` or `not run`, and at the end the folder with the logs. The exit status
+The default multilingual test prints one line for each of the 19 rows, `PASS`, `FAIL` or `not run`, and at the end the folder with the logs. The exit status
 is 0 if no row has failed. What a row looks at stands in `gate_driver.py`, in the function with its number, and for G19
 at the end of `gate_session.sh`. In the logs:
 

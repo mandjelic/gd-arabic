@@ -41,10 +41,15 @@ def elements(values, indent):
     return [f"{indent}<{name}>{escape(str(value))}</{name}>" for name, value in values.items()]
 
 
-def settings(dictionaries, morphology, japanese, japanese_morphology=None):
+def settings(dictionaries, morphology, japanese, japanese_morphology=None, fresh=False):
     members = [f'   <dictionary name="GATE-JA">{japanese}</dictionary>']
     if japanese_morphology:
         members.append(f'   <dictionary name="Japanese (JP) Morphology">{japanese_morphology}</dictionary>')
+    anki = [] if fresh else [
+        '  <ankiConnectServer enabled="1">',
+        *elements(ANKI, "   "),
+        "  </ankiConnectServer>",
+    ]
     return [
         '<config version="2">',
         f' <paths>\n  <path recursive="1">{escape(dictionaries)}</path>\n </paths>',
@@ -65,12 +70,11 @@ def settings(dictionaries, morphology, japanese, japanese_morphology=None):
         " </programs>",
         " <preferences>",
         *elements(PREFERENCES, "  "),
-        '  <ankiConnectServer enabled="1">',
-        *elements(ANKI, "   "),
-        "  </ankiConnectServer>",
+        *anki,
         " </preferences>",
         "</config>",
     ]
 
 
-print("\n".join(settings(*sys.argv[1:])))
+args = [arg for arg in sys.argv[1:] if arg != "--fresh-anki"]
+print("\n".join(settings(*args, fresh="--fresh-anki" in sys.argv)))

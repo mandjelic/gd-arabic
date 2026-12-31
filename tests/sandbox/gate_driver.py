@@ -63,13 +63,13 @@ def nfc(value):
 class Gate:
     """GoldenDict, and the logs of everything that it talks to."""
 
-    def __init__(self):
+    def __init__(self, session=2):
         self.ids = dict(line.split("\t") for line in read_lines(f"{LOGS}/ids.txt"))
         self.own = self.ids["gd-arabic"]
         self.gd = GD()
         self.router = Tail(f"{LOGS}/router.jsonl")
         self.anki = Tail(f"{LOGS}/anki.jsonl")
-        self.answers = Tail(f"{LOGS}/goldendict-2.log", anki_answers)
+        self.answers = Tail(f"{LOGS}/goldendict-{session}.log", anki_answers)
 
     def open_sentence(self):
         self.gd.lookup(SENTENCE, "Arabic")
@@ -119,6 +119,23 @@ class Gate:
         row.seen[name] = {"router": requests, "Anki": notes, "GoldenDict": answers}
         row.equal(f"{name}: number of requests", len(requests), 1)
         return requests[0], notes, answers
+
+    def select_text(self, element, text):
+        """Select a literal word in a dictionary entry before clicking (+)."""
+        self.gd.js(f"""(() => {{
+          const target = {json.dumps(text)};
+          const walker = document.createTreeWalker({element}, NodeFilter.SHOW_TEXT);
+          for (let n; (n = walker.nextNode());) {{
+            const i = n.data.indexOf(target);
+            if (i < 0) continue;
+            const range = new Range();
+            range.setStart(n, i);
+            range.setEnd(n, i + target.length);
+            getSelection().removeAllRanges();
+            getSelection().addRange(range);
+            break;
+          }}
+        }})()""")
 
     def plus(self, name):
         """A click on the `(+)` of a dictionary."""
@@ -273,19 +290,7 @@ def g6(gate, row):
         row.check(science in definition and flag not in definition and "Other meanings" not in definition,
                   f"{state}: the card must contain only the preferred entries")
     # A selection within the expanded fold overrides the automatic definition.
-    gate.gd.js(f"""(() => {{
-      const walker = document.createTreeWalker({fold}, NodeFilter.SHOW_TEXT);
-      for (let n; (n = walker.nextNode());) {{
-        const i = n.data.indexOf('{flag}');
-        if (i < 0) continue;
-        const range = new Range();
-        range.setStart(n, i);
-        range.setEnd(n, i + '{flag}'.length);
-        getSelection().removeAllRanges();
-        getSelection().addRange(range);
-        break;
-      }}
-    }})()""")
+    gate.select_text(fold, flag)
     gate.check_card(row, "explicit selection", gate.plus("GATE-W2"), {"Word": science}, flag)
 
     gate.gd.lookup("وصل الأب إلى البيت", "Arabic")
@@ -551,4 +556,5 @@ def main():
     return failed
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

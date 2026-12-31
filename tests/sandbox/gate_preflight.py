@@ -12,7 +12,7 @@ import sys
 
 # AnkiConnect, two ports where a program between GoldenDict and Anki may listen, the DevTools of a browser, and the
 # ports of the rehearsal: nothing of it may be there yet.
-PORTS = (8765, 8766, 8771, 9222, 9333, 5900, 18765, 18766, 19222)
+PORTS = (8765, 8766, 8767, 8771, 9222, 9333, 5900, 18765, 18766, 19222)
 
 passed = True
 

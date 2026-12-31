@@ -55,7 +55,7 @@ WORDS = {
     "GATE-W2": [TALIB_MARKS, TALIB_TANWIN, MAKTABA_MARKS, KITAB_MARKS, MASUL_YEH, *ILM_SPELLINGS,
                 "اسم", "بسم", "سم", "أب", "أبّ"],
     "GATE-W3": [*ILM_SPELLINGS, TALIB_KASRA],
-    "GATE-R1": [TALAB, KATAB, ILM],
+    "GATE-R1": [TALAB, KATAB, ILM, "سمو"],
     "GATE-R2": [TLB_NUMBERED, KTB_NUMBERED, KTB_SPACED],
     "GATE Lane": [KATABAH],
     "GATE-JA": [KAKI, GAKI, TABERU],

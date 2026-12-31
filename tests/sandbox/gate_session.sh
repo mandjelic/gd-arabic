@@ -15,6 +15,8 @@ harness=/tmp/harness
 logs=/tmp/sb/logs
 dictionaries=/tmp/sb/dicts
 morphology=/tmp/sb/hunspell
+# New users without another morphology dictionary can select this folder directly.
+[ ! -d /tmp/sb/Anki2 ] || morphology=$XDG_DATA_HOME/gd-arabic/hunspell
 config=$XDG_CONFIG_HOME/goldendict/config
 index=$XDG_CACHE_HOME/goldendict/index
 program=/tmp/sb/home/.local/bin/gd-arabic
@@ -71,12 +73,13 @@ done < "$logs/dictionaries.txt" > "$logs/ids.txt"
 number=$(wc -l < "$logs/ids.txt")
 mkdir "$morphology"
 japanese=("$(grep '^GATE-JA' "$logs/ids.txt" | cut -f 2)")
-if [ -e /usr/share/hunspell/ja_JP.aff ] && [ -e /usr/share/hunspell/ja_JP.dic ]; then
+if [ ! -d /tmp/sb/Anki2 ] && [ -e /usr/share/hunspell/ja_JP.aff ] && [ -e /usr/share/hunspell/ja_JP.dic ]; then
   ln -s /usr/share/hunspell/ja_JP.{aff,dic} "$morphology"
   japanese+=("$(id_of "$morphology/ja_JP.aff")")
   printf 'Japanese morphology\t%s\n' "${japanese[1]}" >> "$logs/ids.txt"
 fi
 mkdir "$XDG_CONFIG_HOME/goldendict"
+[ ! -d /tmp/sb/Anki2 ] || japanese+=(--fresh-anki)
 python3 -B "$harness/gate_config.py" "$dictionaries" "$morphology" "${japanese[@]}" > "$config"
 
 start_goldendict 1 offscreen
@@ -117,7 +120,28 @@ diff "$config.before-gd-arabic" "$config" > "$logs/install.diff" || true
 "$program" index > "$logs/index.txt"
 ! grep 'no headword list' "$logs/index.txt" >&2 || stop "index did not find these lists"
 "$program" links > "$logs/links.txt"
-ln -s "$XDG_DATA_HOME"/gd-arabic/hunspell/ar_GDARABIC.{aff,dic} "$morphology"
+if [ ! -d /tmp/sb/Anki2 ]; then
+  ln -s "$XDG_DATA_HOME"/gd-arabic/hunspell/ar_GDARABIC.{aff,dic} "$morphology"
+fi
+
+if [ -d /tmp/sb/Anki2 ]; then
+  echo "Testing a fresh Anki profile with only AnkiConnect."
+  fresh=(python3 -B "$harness/fresh_anki.py" "$program")
+  "${fresh[@]}" init
+  env -u QTWEBENGINE_REMOTE_DEBUGGING ANKI_SOFTWAREOPENGL=1 anki -b /tmp/sb/Anki2 -l en > "$logs/anki.log" 2>&1 &
+  anki=$!
+  trap 'kill "$anki" 2> /dev/null || true' EXIT
+  "${fresh[@]}" setup
+  start_goldendict 2 vnc:size=1280x900
+  "${fresh[@]}" export
+  stop_goldendict
+  "${fresh[@]}" closed
+  start_goldendict 3 vnc:size=1280x900
+  "${fresh[@]}" reopened
+  stop_goldendict
+  "${fresh[@]}" closed
+  exit 0
+fi
 
 python3 -B "$harness/recorder.py" 18765 "$logs/anki.jsonl" 2> "$logs/recorder.log" &
 python3 -B "$harness/gate_router.py" /tmp/sb/assets/anki/router_hook.py 18766 18765 "$logs/router.jsonl" \
