@@ -91,22 +91,23 @@ pub(crate) fn start(settings: &Settings) -> Result<(), String> {
         return Ok(());
     };
     let address = http::address(port);
-    let ready = || {
-        let pong = http::post(port, &json!({"action":PING}), Duration::from_millis(250));
-        pong == Ok(json!({"goldendict":pid})) || pong == Ok(json!({"goldendict":MANUAL}))
+    let ready = |timeout| {
+        let pong = http::post(port, &json!({"action":PING}), timeout);
+        match pong {
+            Ok(reply)
+                if reply == json!({"goldendict":pid}) || reply == json!({"goldendict":MANUAL}) =>
+            {
+                Ok(())
+            }
+            Ok(_) => Err("unexpected receiver".to_string()),
+            Err(error) => Err(error),
+        }
     };
 
-    // Avoid a slow connection refusal on Windows when nothing is listening.
-    // Only the receiver keeps a listener. Concurrent launches race to bind
-    // the same port and the winner answers every lookup's readiness check.
-    if TcpListener::bind(address).is_err() {
-        if ready() {
-            return Ok(());
-        }
-        // A simultaneous lookup may have held the port only for its probe.
-        if let Err(e) = TcpListener::bind(address) {
-            return Err(format!("Cannot reach the Anki receiver on {address}: {e}"));
-        }
+    // Only receivers bind the port. Even a temporary listener in a lookup
+    // could swallow a concurrent lookup's ping, or block the real receiver.
+    if ready(Duration::from_millis(75)).is_ok() {
+        return Ok(());
     }
     // Redirecting the child's stdio alone still lets CreateProcess copy
     // inheritable pipes from QProcess. GoldenDict must see EOF as soon as
@@ -133,7 +134,7 @@ pub(crate) fn start(settings: &Settings) -> Result<(), String> {
         .arg(&settings.data_dir)
         .stdin(Stdio::from(owner))
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
         .map_err(|e| format!("Cannot start Anki receiver: {e}"))?;
@@ -143,11 +144,20 @@ pub(crate) fn start(settings: &Settings) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
         thread::sleep(Duration::from_millis(10));
-        if ready() {
+        // Two lookups can launch together. A child losing the bind race
+        // may exit before the winner has answered its first request.
+        let exited = child.try_wait().map_err(|e| e.to_string())?.is_some();
+        let Err(error) = ready(Duration::from_millis(300)) else {
             return Ok(());
-        }
-        if child.try_wait().map_err(|e| e.to_string())?.is_some() || Instant::now() >= deadline {
-            return Err(format!("Cannot reach the Anki receiver on {address}. Open Start > gd-arabic > Anki receiver."));
+        };
+        if exited || Instant::now() >= deadline {
+            let detail = if exited {
+                let output = child.wait_with_output().map_err(|e| e.to_string())?;
+                String::from_utf8_lossy(&output.stderr).trim().to_owned()
+            } else {
+                String::new()
+            };
+            return Err(format!("Cannot reach the Anki receiver on {address} ({error}). {detail} Open Start > gd-arabic > Anki receiver."));
         }
     }
 }

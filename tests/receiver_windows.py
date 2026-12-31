@@ -87,8 +87,11 @@ def as_goldendict(exe, port, mode):
         return
     assert not lookup(exe, "book", "book")
     assert_free(port)
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        assert all("الطلاب" in page for page in pool.map(lookup, [exe] * 3))
+    if mode == "concurrent":
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            assert all("الطلاب" in page for page in pool.map(lookup, [exe] * 3))
+    else:
+        assert "الطلاب" in lookup(exe)
     assert post(port, "gd-arabic-ping") == {"goldendict": os.getpid()}
     assert "الطلاب" in lookup(exe)
     note = {"deckName": DECK, "modelName": MODEL, "fields": {
@@ -140,8 +143,9 @@ def check(root, exe, morph, anki):
     settings.write_text(default)
     launch("occupied")
     assert not anki.actions
-    for name in ("GoldenDict.exe", "goldendict-ng.exe"):
-        launch("auto", name)
+    for mode, name in (("auto", "GoldenDict.exe"), ("concurrent", "goldendict-ng.exe")):
+        print(f"Checking {mode} startup with {name}", flush=True)
+        launch(mode, name)
         for attempt in range(100):
             try:
                 assert_free(port)
