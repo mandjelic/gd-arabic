@@ -33,24 +33,7 @@ fn parse(xml: &str) -> Result<Document<'_>, String> {
 }
 
 fn closed() -> Result<(), String> {
-    #[cfg(target_os = "linux")]
-    let running = doctor::goldendict_start(Path::new("/proc")).is_some();
-    #[cfg(windows)]
-    let running = {
-        let system = std::env::var_os("SystemRoot").ok_or("Cannot find Windows")?;
-        let output =
-            std::process::Command::new(PathBuf::from(system).join("System32/tasklist.exe"))
-                .args(["/FO", "CSV", "/NH"])
-                .output()
-                .map_err(|e| e.to_string())?;
-        if !output.status.success() {
-            return Err("Cannot check running programs".into());
-        }
-        String::from_utf8_lossy(&output.stdout).lines().any(|line| {
-            super::is_goldendict(line.split(',').next().unwrap_or("").trim_matches('"'))
-        })
-    };
-    if running {
+    if super::running()? {
         return Err("Quit GoldenDict completely, including its tray icon, then try again.".into());
     }
     Ok(())

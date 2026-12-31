@@ -3,8 +3,13 @@
 //! Start on the first Arabic lookup, keep the socket for the lifetime of that
 //! GoldenDict process, and accept only its small subset of AnkiConnect.
 
+use std::fs;
 use std::net::{TcpListener, TcpStream};
-use std::time::SystemTime;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{json, Value};
 
@@ -16,6 +21,22 @@ use crate::text::{has_arabic, html_escape};
 
 const PING: &str = "gd-arabic-ping";
 
+/// GoldenDict gives up after 3 seconds and then reports a failure (GoldenDict-ng 26.11.3,
+/// src/ankiconnector.hh). A card saved after that would be saved again when the user retries.
+const EXPORT_TIME: Duration = Duration::from_millis(2700);
+/// Do not start saving with less time than this left.
+const SAVE_TIME: Duration = Duration::from_millis(700);
+
+/// How long a new receiver waits for the previous one to close the port.
+const PORT_RELEASE: Duration = Duration::from_millis(300);
+
+/// The reason of the last failed export, for `doctor`. GoldenDict itself only says that it failed.
+pub(crate) fn failure_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("anki-error.txt")
+}
+
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{serve, start};
 
@@ -35,144 +56,100 @@ fn lookup_port(settings: &Settings) -> Result<Option<u16>, String> {
     setup::receiver_port(&settings.anki, &config.anki)
 }
 
-#[cfg(target_os = "linux")]
-mod linux {
-    use super::*;
-    use crate::settings::Options;
-    use rustix::event::{poll, PollFd, PollFlags};
-    use rustix::process::{getppid, pidfd_open, Pid, PidfdFlags};
-    use std::fs;
-    use std::io::{self, ErrorKind};
-    use std::os::fd::{AsFd, OwnedFd};
-    use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
-    use std::time::Duration;
-
-    fn runs_goldendict(pid: Pid) -> bool {
-        fs::read_to_string(format!("/proc/{}/comm", pid.as_raw_nonzero()))
-            .is_ok_and(|s| is_goldendict(s.trim()))
-    }
-
-    /// Returning the page must not wait for Anki. Bind before spawning, so an
-    /// immediate click can queue even while the new process is starting up.
-    pub(crate) fn start(settings: &Settings) -> Result<(), String> {
-        let Some(parent) = getppid().filter(|&pid| runs_goldendict(pid)) else {
-            return Ok(());
-        };
-        let Some(port) = lookup_port(settings)? else {
-            return Ok(());
-        };
-        let address = http::address(port);
-        let pid = parent.as_raw_nonzero().get();
-        let socket = match TcpListener::bind(address) {
-            Ok(socket) => socket,
-            Err(error) if error.kind() == ErrorKind::AddrInUse => {
-                let pong = http::post(port, &json!({"action":PING}), Duration::from_millis(300));
-                if pong == Ok(json!({"goldendict":pid})) {
-                    return Ok(());
-                }
-                return Err(format!(
-                    "another process is using {address}. Check gd-arabic setup-anki."
-                ));
-            }
-            Err(error) => return Err(format!("cannot listen on {address}: {error}")),
-        };
-        let binary = std::env::current_exe().map_err(|e| e.to_string())?;
-        Command::new(binary)
-            .arg("--anki-receiver")
-            .arg(pid.to_string())
-            .arg(&settings.config_file)
-            .arg(&settings.data_dir)
-            .stdin(Stdio::from(OwnedFd::from(socket)))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0)
-            .spawn()
-            .map_err(|e| format!("cannot start Anki receiver: {e}"))?;
-        Ok(())
-    }
-
-    /// Private invocation, with the already bound loopback listener on stdin.
-    /// A pidfd wakes us on shutdown without a timer or the risk of PID reuse.
-    pub(crate) fn serve() -> Result<(), String> {
-        let mut args = std::env::args_os().skip(2);
-        let pid = args
-            .next()
-            .and_then(|s| s.to_str()?.parse::<i32>().ok())
-            .filter(|&n| n > 0)
-            .and_then(Pid::from_raw)
-            .ok_or("missing GoldenDict process")?;
-        let lifetime = pidfd_open(pid, PidfdFlags::empty()).map_err(|e| e.to_string())?;
-        if !runs_goldendict(pid) {
-            return Err("GoldenDict has exited".into());
-        }
-        let settings = Settings::load(Options {
-            config_file: Some(args.next().ok_or("missing configuration")?.into()),
-            data_dir: Some(args.next().ok_or("missing data folder")?.into()),
-            ..Options::default()
-        })?;
-        let port = setup::receiver_port(&settings.anki, &Config::read(&settings.gd_config)?.anki)?
-            .ok_or("receiver disabled")?;
-        let listener = TcpListener::from(
-            io::stdin()
-                .as_fd()
-                .try_clone_to_owned()
-                .map_err(|e| e.to_string())?,
-        );
-        if listener.local_addr().ok() != Some(http::address(port)) {
-            return Err("missing local socket".into());
-        }
-        let mut fds = [
-            PollFd::new(&lifetime, PollFlags::IN),
-            PollFd::new(&listener, PollFlags::IN),
-        ];
+/// Answers requests until `exited` returns, which it does when GoldenDict has gone. Each connection
+/// has its own thread, so a slow Anki or a silent client never keeps a lookup's ping waiting.
+fn run(
+    listener: TcpListener,
+    settings: &Settings,
+    port: u16,
+    pid: u32,
+    exited: impl FnOnce() + Send + 'static,
+) -> Result<(), String> {
+    let stopped = Arc::new(AtomicBool::new(false));
+    let stop = stopped.clone();
+    thread::spawn(move || {
+        exited();
+        stop.store(true, Ordering::Release);
+        // Wake `accept`.
+        let _ = TcpStream::connect_timeout(&http::address(port), Duration::from_secs(1));
+    });
+    let turn = Mutex::new(());
+    let turn = &turn;
+    // Leaving the scope waits for the exports in progress. The listener is closed before that, so
+    // that a restarted GoldenDict can have the port at once.
+    thread::scope(|scope| {
+        let listener = listener;
+        let mut failures = 0;
         loop {
-            match poll(&mut fds, None) {
-                Err(rustix::io::Errno::INTR) => continue,
-                Err(error) => return Err(error.to_string()),
-                Ok(_) if !fds[0].revents().is_empty() => break,
-                Ok(_) if !fds[1].revents().contains(PollFlags::IN) => break,
-                Ok(_) => {}
+            let accepted = listener.accept();
+            if stopped.load(Ordering::Acquire) {
+                return Ok(());
             }
-            match listener.accept() {
+            match accepted {
                 Ok((stream, _)) => {
-                    handle(stream, &settings, port, pid.as_raw_nonzero().get() as u32)
+                    failures = 0;
+                    // Without a thread the connection is closed, and the next one may do better.
+                    let _ = thread::Builder::new()
+                        .spawn_scoped(scope, move || handle(stream, settings, port, pid, turn));
                 }
-                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error.to_string()),
+                // A client that has already gone is reported here too. It must not end the receiver.
+                Err(error) => {
+                    failures += 1;
+                    if failures == 20 {
+                        return Err(error.to_string());
+                    }
+                    thread::sleep(Duration::from_millis(50));
+                }
             }
         }
-        Ok(())
-    }
+    })
 }
 
-fn handle(mut stream: TcpStream, settings: &Settings, port: u16, pid: u32) {
+fn handle(mut stream: TcpStream, settings: &Settings, port: u16, pid: u32, turn: &Mutex<()>) {
     let result = http::receive(&mut stream, port).and_then(|request| {
         if request["action"] == PING {
             return Ok(json!({"goldendict":pid}));
         }
-        catch_panic(|| send(settings, &request))
+        let deadline = Instant::now() + EXPORT_TIME;
+        // One at a time, or two first exports could both create the deck.
+        let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let result = if Instant::now() < deadline {
+            catch_panic(|| send(settings, &request, deadline))
+        } else {
+            Err("Anki is still busy with the previous request. Try again.".into())
+        };
+        let file = failure_file(&settings.data_dir);
+        // The report is only a help, so an export does not fail over it.
+        let _ = match &result {
+            Ok(_) => fs::remove_file(file),
+            Err(message) => fs::write(file, message),
+        };
+        result
     });
     http::reply(stream, result);
 }
 
-fn send(settings: &Settings, request: &Value) -> Result<Value, String> {
+fn send(settings: &Settings, request: &Value, deadline: Instant) -> Result<Value, String> {
     if request["version"] != 6 {
         return Err("expected AnkiConnect version 6".into());
     }
     let anki = &settings.anki;
+    let ask = |action: &str, params| http::ask_until(anki.connect_port, action, params, deadline);
     match request["action"].as_str() {
         Some("guiBrowse") => {
             let query = request["params"]["query"]
                 .as_str()
                 .ok_or("missing search term")?;
-            http::ask(anki.connect_port, "guiBrowse", json!({"query":query}))
+            ask("guiBrowse", json!({"query":query}))
         }
         Some("addNote") => {
             let note = transform(settings, &request["params"]["note"])?;
-            collection::prepare(anki, false)?;
+            collection::prepare_with(anki, false, ask)?;
+            if deadline.saturating_duration_since(Instant::now()) < SAVE_TIME {
+                return Err("Anki answers too slowly. The card was not saved. Try again.".into());
+            }
             // No retries. A lost response does not mean the note wasn't saved.
-            http::ask(anki.connect_port, "addNote", json!({"note":note}))
+            ask("addNote", json!({"note":note}))
         }
         _ => Err("only GoldenDict card export and search are supported".into()),
     }
@@ -237,7 +214,6 @@ mod tests {
     use super::*;
     use crate::settings::Options;
     use crate::{common, headwords, morph};
-    use std::fs;
 
     fn settings(folder: &std::path::Path) -> Settings {
         let mut settings = Settings::load(Options {
@@ -249,6 +225,10 @@ mod tests {
         // These tests must never contact a real AnkiConnect.
         settings.anki.connect_port = 0;
         settings
+    }
+
+    fn soon() -> Instant {
+        Instant::now() + EXPORT_TIME
     }
 
     fn student() -> Value {
@@ -318,7 +298,8 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let settings = settings(folder.path());
         for action in ["multi", "createDeck", "deleteNotes", "addNotes", "sync", ""] {
-            let message = send(&settings, &json!({"version":6,"action":action})).unwrap_err();
+            let message =
+                send(&settings, &json!({"version":6,"action":action}), soon()).unwrap_err();
             assert!(message.starts_with("only GoldenDict"), "{message}");
         }
         for (path, value, expected) in [
@@ -338,7 +319,7 @@ mod tests {
             let mut note = student();
             *note.pointer_mut(path).unwrap() = value;
             let request = json!({"version":6,"action":"addNote","params":{"note":note}});
-            let message = send(&settings, &request).unwrap_err();
+            let message = send(&settings, &request, soon()).unwrap_err();
             assert!(message.starts_with(expected), "{message}");
         }
     }

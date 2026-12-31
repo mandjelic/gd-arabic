@@ -6,12 +6,11 @@
 
 use super::*;
 use crate::settings::Options;
-use std::io;
+use std::io::{self, ErrorKind};
+use std::net::SocketAddr;
 use std::os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::thread;
-use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{
     SetHandleInformation, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
 };
@@ -94,7 +93,7 @@ pub(crate) fn start(settings: &Settings) -> Result<(), String> {
             {
                 Ok(())
             }
-            Ok(_) => Err("unexpected receiver".to_string()),
+            Ok(_) => Err("another GoldenDict or program answers there".to_string()),
             Err(error) => Err(error),
         }
     };
@@ -181,27 +180,36 @@ pub(crate) fn serve() -> Result<(), String> {
     let port = setup::receiver_port(&settings.anki, &Config::read(&settings.gd_config)?.anki)?
         .ok_or("Run gd-arabic setup-anki first.")?;
     let address = http::address(port);
-    let listener = TcpListener::bind(address).map_err(|e| e.to_string())?;
-    if let Some(owner) = &owner {
-        let lifetime = owner.try_clone().map_err(|e| e.to_string())?;
-        // Wake accept on exit without polling. Finish any export in progress.
-        thread::spawn(move || {
-            // SAFETY: this thread owns the handle for the entire wait.
-            unsafe { WaitForSingleObject(lifetime.as_raw_handle(), INFINITE) };
-            let _ = TcpStream::connect(address);
-        });
-    } else {
-        eprintln!("Anki receiver listening on {address}. Close this window to stop.");
-    }
-    for stream in listener.incoming() {
-        // SAFETY: the process handle is borrowed from the live owner.
-        if owner
-            .as_ref()
-            .is_some_and(|h| unsafe { WaitForSingleObject(h.as_raw_handle(), 0) != WAIT_TIMEOUT })
-        {
-            break;
+    let listener = bind(address).map_err(|error| {
+        let pong = http::post(port, &json!({"action":PING}), Duration::from_millis(300));
+        if owner.is_none() && pong.is_ok_and(|reply| reply["goldendict"].is_u64()) {
+            return "The Anki receiver is already running, so this window is not needed.".into();
         }
-        handle(stream.map_err(|e| e.to_string())?, &settings, port, pid);
+        format!("cannot listen on {address}: {error}")
+    })?;
+    run(listener, &settings, port, pid, move || match owner {
+        // SAFETY: this closure owns the handle for the entire wait.
+        Some(owner) => unsafe {
+            WaitForSingleObject(owner.as_raw_handle(), INFINITE);
+        },
+        None => {
+            eprintln!("Anki receiver listening on {address}. Close this window to stop.");
+            loop {
+                thread::park();
+            }
+        }
+    })
+}
+
+/// The receiver of a GoldenDict that has just quit can need a moment to release the port.
+fn bind(address: SocketAddr) -> io::Result<TcpListener> {
+    let deadline = Instant::now() + PORT_RELEASE;
+    loop {
+        match TcpListener::bind(address) {
+            Err(error) if error.kind() == ErrorKind::AddrInUse && Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            result => return result,
+        }
     }
-    Ok(())
 }

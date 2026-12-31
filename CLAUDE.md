@@ -50,12 +50,13 @@ Hand-made corrections of single words go in `morph/overrides.rs` (names and root
 
 ### Anki
 
-`anki.rs` rewrites an AnkiConnect `addNote` request. It reuses `select::describe` and `render`, so the card and the page agree about the word. There are two ways in: the built-in receiver (`anki/receiver.rs`), which the first Arabic lookup starts in the background and which lives as long as that GoldenDict process, and the `anki-rewrite` command for an external router.
+`anki.rs` rewrites an AnkiConnect `addNote` request. It reuses `select::describe` and `render`, so the card and the page agree about the word. There are two ways in: the built-in receiver (`anki/receiver.rs`), which the first Arabic lookup starts in the background and which lives as long as that GoldenDict process (`receiver/linux.rs` and `receiver/windows.rs` only start it and watch GoldenDict), and the `anki-rewrite` command for an external router.
 
 ### Contracts to keep
 
 - A lookup always exits 0. Errors and panics become a short HTML message, because GoldenDict adds its own warning otherwise. This is why the release profile must not set `panic = "abort"`.
 - `anki-rewrite` exits 0 (send stdout), 3 (not an Arabic request, continue normal routing) or 1 (one-line error on stderr).
+- An export answers within GoldenDict's 3 second limit and never starts `addNote` too late for that. Otherwise the user retries a card that was saved.
 - `doctor` only reads files. It never starts or contacts another program.
 - GoldenDict's settings file holds secrets. Never quote it in messages. Only explicit setup commands edit it, without reserializing it, so unrelated settings survive.
 - Setup never rewrites an existing Anki note type or replaces an existing Anki destination.
@@ -64,7 +65,7 @@ Hand-made corrections of single words go in `morph/overrides.rs` (names and root
 
 ### Tests
 
-Integration tests run the real binary through `tests/common/mod.rs`, which gives each test its own XDG folders and a small synthetic morphology database (`mini_db`, `mini_db_with`). `src/lib.rs` includes the same module for unit tests. Several integration test files are Unix-only; Windows CI instead installs the package and runs `tests/setup.py`, `tests/receiver_windows.py` and `tests/video-windows.ps1`. The last one changes the real user PATH and runs only on GitHub-hosted runners.
+Integration tests run the real binary through `tests/common/mod.rs`, which gives each test its own XDG folders and a small synthetic morphology database (`mini_db`, `mini_db_with`). `src/lib.rs` includes the same module for unit tests. Several integration test files are Unix-only; Windows CI instead installs the package and runs `tests/setup.py`, `tests/receiver.py` and `tests/video-windows.ps1`. The last one changes the real user PATH and runs only on GitHub-hosted runners. `tests/receiver.rs` runs `tests/receiver.py` on Linux too, with a copy of Python named `goldendict` as the parent process.
 
 ## Contributing rules
 

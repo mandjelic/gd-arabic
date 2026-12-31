@@ -12,8 +12,10 @@ use roxmltree::{Document, Node};
 
 use super::{collection, http};
 use crate::container::temporary;
-use crate::doctor::goldendict_start;
-use crate::gd::config::{append, unique, AnkiConnect};
+use crate::gd::{
+    config::{append, unique, AnkiConnect},
+    running,
+};
 use crate::settings::{Anki, Settings};
 use crate::text::html_escape;
 
@@ -128,9 +130,7 @@ fn save(path: &Path, original: &str, updated: &str) -> Result<PathBuf, String> {
     let mut name = path.as_os_str().to_os_string();
     name.push(".before-gd-arabic-anki");
     let base = name;
-    if goldendict_start(Path::new("/proc")).is_some()
-        || fs::read_to_string(path).map_err(io_error)? != original
-    {
+    if running()? || fs::read_to_string(path).map_err(io_error)? != original {
         return Err(
             "GoldenDict started or its settings changed. Quit it fully and run setup-anki again."
                 .into(),
@@ -172,7 +172,7 @@ pub(crate) fn prepare(
     let address = http::address(port);
     let reservation = TcpListener::bind(address).map_err(|error| {
         format!(
-            "cannot listen on {address}: {error}. Quit GoldenDict or choose another --listen-port."
+            "cannot listen on {address}: {error}. Quit GoldenDict, close any Anki receiver window, or choose another --listen-port."
         )
     })?;
     Ok((reservation, collection::prepare(anki, dry_run)?))
@@ -203,7 +203,7 @@ pub(crate) fn setup(
         fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let (updated, port) = edit(&original, anki, listen_port)?;
     let changed = original != updated;
-    if changed && !dry_run && goldendict_start(Path::new("/proc")).is_some() {
+    if changed && !dry_run && running()? {
         return Err(
             "quit GoldenDict fully before setup-anki. It writes its settings on exit.".into(),
         );

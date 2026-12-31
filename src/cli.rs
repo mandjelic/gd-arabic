@@ -293,6 +293,13 @@ pub fn run() -> ExitCode {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--anki-receiver")) {
         if let Err(error) = anki::serve() {
             complain(&error);
+            // The Start menu shortcut opens a window that closes with this program. Let the user
+            // read it. An automatic start has further arguments.
+            #[cfg(windows)]
+            if std::env::args_os().len() == 2 && io::IsTerminal::is_terminal(&io::stdin()) {
+                complain("\nPress Enter to close this window.");
+                let _ = io::stdin().read_line(&mut String::new());
+            }
             return ExitCode::FAILURE;
         }
         return ExitCode::SUCCESS;
