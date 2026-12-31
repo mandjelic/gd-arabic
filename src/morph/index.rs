@@ -8,7 +8,11 @@ use std::path::Path;
 
 use memmap2::Mmap;
 
-use super::format::*;
+use super::format::{
+    HEADER_SIZE, H_DASH_ID, H_MAX_PREFIX, H_MAX_SUFFIX, H_N_ENTRIES, H_N_STRINGS, H_N_TCAT,
+    H_N_XCAT, H_REC_SIZE, H_SECTIONS, H_VERSION, MAGIC, MAGIC_ALL, OFF_BIG, OFF_LOGP, OFF_SMALL,
+    REC_SIZE, SEC_AB, SEC_AC, SEC_BC, SEC_RECORDS, SEC_STR_BYTES, SEC_STR_OFF, SEC_TCAT, VERSION,
+};
 use crate::container::{self, u64_at};
 
 const OTHER_VERSION: &str =
@@ -31,14 +35,14 @@ impl Blob {
 }
 
 fn u32_at(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
+    u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
 }
 
 /// One line of the prefixes, suffixes or stems.
 #[derive(Clone, Copy)]
 pub struct Rec<'a>(&'a [u8; REC_SIZE]);
 
-impl<'a> Rec<'a> {
+impl Rec<'_> {
     pub fn cat(self) -> u16 {
         u16::from_le_bytes([self.0[0], self.0[1]])
     }
@@ -53,7 +57,7 @@ impl<'a> Rec<'a> {
 
     pub fn logp(self, i: usize) -> f64 {
         let at = OFF_LOGP + 8 * i;
-        f64::from_le_bytes(self.0[at..at + 8].try_into().unwrap())
+        f64::from_le_bytes(self.0[at..at + 8].try_into().expect("eight bytes"))
     }
 }
 

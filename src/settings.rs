@@ -164,17 +164,21 @@ fn load_with(
     #[cfg(not(windows))]
     let cache_home = folder("XDG_CACHE_HOME", ".cache");
 
-    let config_file = path_or(options.config_file, &config_home, "gd-arabic/config.toml")?;
+    let config_file = path_or(
+        options.config_file,
+        config_home.as_ref(),
+        "gd-arabic/config.toml",
+    )?;
     let file = ConfigFile::read(&config_file)?;
     let data_dir = options.data_dir.or(file.data_dir);
     let gd_config = options.gd_config.or(file.gd_config);
     let gd_index_dir = options.gd_index_dir.or(file.gd_index_dir);
     Ok(Settings {
         config_file,
-        data_dir: path_or(data_dir, &data_home, "gd-arabic")?,
+        data_dir: path_or(data_dir, data_home.as_ref(), "gd-arabic")?,
         group: options.group.unwrap_or(file.group),
-        gd_config: path_or(gd_config, &config_home, "goldendict/config")?,
-        gd_index_dir: path_or(gd_index_dir, &cache_home, "goldendict/index")?,
+        gd_config: path_or(gd_config, config_home.as_ref(), "goldendict/config")?,
+        gd_index_dir: path_or(gd_index_dir, cache_home.as_ref(), "goldendict/index")?,
         include_root: file.include_root,
         lane_dictionary: file.lane_dictionary,
         anki: file.anki,
@@ -185,7 +189,7 @@ fn load_with(
 /// it is needed.
 fn path_or(
     given: Option<PathBuf>,
-    folder: &Option<PathBuf>,
+    folder: Option<&PathBuf>,
     name: &str,
 ) -> Result<PathBuf, String> {
     match (given, folder) {

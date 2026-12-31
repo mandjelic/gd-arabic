@@ -327,7 +327,7 @@ fn text_files_give_the_same_index_as_the_lists_of_goldendict() {
     let report = build_from_lists(&lists, &index).unwrap();
     let from_lists = Headwords::open(&index).unwrap();
 
-    assert!(report.without_list.is_empty());
+    assert_eq!(report.without_list, [""; 0]);
     let table = from_lists.dictionaries();
     let expected = from_goldendict.dictionaries();
     assert_eq!(table.len(), 3);

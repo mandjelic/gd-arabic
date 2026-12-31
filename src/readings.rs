@@ -507,7 +507,7 @@ mod tests {
             sense(4, "big_thing;affair_(of_state)"),
             sense(5, "fifth"),
         ];
-        let morph = mini_with(&senses.each_ref().map(|line| line.as_str()));
+        let morph = mini_with(&senses.each_ref().map(String::as_str));
         let reading = &readings(&morph, "أمر")[0];
         assert_eq!(reading.lexemes.len(), 5);
         assert_eq!(

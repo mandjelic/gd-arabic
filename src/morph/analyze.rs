@@ -13,7 +13,10 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
-use super::format::*;
+use super::format::{
+    B_BW, B_D3TOK, B_DIAC, B_GLOSS, B_LEX, B_LEXFULL, B_LEXGLOSS, B_ROOT, B_ROOTINFO, LOGP, L_LEX,
+    L_POS, L_POS_LEX, SMALL, S_FORM_GEN, S_FORM_NUM, S_GEN, S_NUM, S_POS, S_SOURCE,
+};
 use super::index::{Index, Rec};
 use super::is_diac;
 
@@ -490,6 +493,7 @@ impl<'a> Analysis<'a> {
 mod tests {
     use super::*;
     use crate::common::mini_db;
+    use crate::morph::format::S_PER;
     use crate::morph::Morph;
 
     /// The test database with more lines: each one is put in front of the marker of the section that

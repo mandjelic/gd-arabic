@@ -124,7 +124,12 @@ pub(crate) fn edit(
 
 fn save(path: &Path, original: &str, updated: &str) -> Result<PathBuf, String> {
     let io_error = |e: std::io::Error| format!("cannot save {}: {e}", path.display());
-    let temp = |contents: &str| temporary(path.parent().unwrap(), contents.as_bytes());
+    let temp = |contents: &str| {
+        temporary(
+            path.parent().expect("a file has a folder"),
+            contents.as_bytes(),
+        )
+    };
     let replacement = temp(updated).map_err(io_error)?;
     let mut backup = temp(original).map_err(io_error)?;
     let mut name = path.as_os_str().to_os_string();

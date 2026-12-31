@@ -2,6 +2,7 @@
 name = "gd-arabic"
 version = "0.2.1"
 edition = "2021"
+rust-version = "1.91"
 description = "Clickable Arabic sentences for GoldenDict: every word links to its dictionary form and root"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/mandjelic/gd-arabic"
@@ -35,6 +36,54 @@ windows-sys = { version = "0.61.2", features = [
 
 [dev-dependencies]
 assert_cmd = "2.2.2"
+
+# After https://github.com/morganlinton/BeautifulRust (MIT), without its rules for published libraries.
+# `clippy.toml` has the rest. To keep a line that a lint reports, use `#[expect(lint, reason = "…")]`.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Panics. `expect` says why it cannot happen.
+unwrap_used = "warn"
+panic_in_result_fn = "warn"
+# Exceptions from these lints.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+# Unsafe code.
+undocumented_unsafe_blocks = "warn"
+# Clear calls and types.
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+rc_buffer = "warn"
+# Output goes through `cli::print`, `say` and `complain`: these macros panic when it cannot be written.
+print_stdout = "warn"
+print_stderr = "warn"
+dbg_macro = "warn"
+todo = "warn"
+# Rules for the documentation of a library.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# It takes names such as GoldenDict for code.
+doc_markdown = "allow"
+module_name_repetitions = "allow"
+# The sizes and ids of the index files are numbers of 32 bits, and the readers check what they read.
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+# Matters of taste. Following them would only move code around.
+format_push_string = "allow"
+manual_assert_eq = "allow"
+match_bool = "allow"
+needless_pass_by_value = "allow"
+similar_names = "allow"
+single_match_else = "allow"
+too_many_lines = "allow"
+trivially_copy_pass_by_ref = "allow"
+unnecessary_wraps = "allow"
+# The tables and tests have vowel marks in the order of the database on purpose.
+unicode_not_nfc = "allow"
 
 # No `panic = "abort"`: the lookup catches a panic and prints a short message instead of failing inside GoldenDict.
 [profile.release]

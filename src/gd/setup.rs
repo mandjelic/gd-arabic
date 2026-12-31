@@ -13,11 +13,12 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
 use super::{
-    config::{append, unique, Config, Dictionary, Hunspell, Program},
+    config::{append, unique, AnkiConnect, Config, Dictionary, Hunspell, Program},
     dictid, hwcache,
 };
 use crate::{
     anki,
+    cli::{complain, say, Mode},
     container::temporary,
     doctor, headwords, links, morph,
     settings::Settings,
@@ -40,7 +41,7 @@ fn closed() -> Result<(), String> {
 }
 
 fn ask(prompt: &str) -> Result<String, String> {
-    eprint!("{prompt} ");
+    crate::cli::prompt(prompt);
     let mut answer = String::new();
     if io::stdin()
         .read_line(&mut answer)
@@ -59,7 +60,7 @@ fn local_files(folder: &Path, recursive: bool, entries: &mut Vec<Dictionary>) {
         return;
     };
     let mut files: Vec<_> = files.flatten().collect();
-    files.sort_by_key(|f| f.file_name());
+    files.sort_by_key(std::fs::DirEntry::file_name);
     for file in files {
         let path = file.path();
         if file.file_type().is_ok_and(|t| t.is_dir()) {
@@ -140,7 +141,10 @@ fn discover(root: Node, config: &Config, settings: &Settings) -> Result<Vec<Dict
         let bytes = fs::read(&path).ok();
         let cache = bytes.as_deref().map(hwcache::HwCache::parse);
         let Some(Ok(cache)) = cache else {
-            eprintln!("Skipping an unreadable headword cache: {}", path.display());
+            complain(&format!(
+                "Skipping an unreadable headword cache: {}",
+                path.display()
+            ));
             continue;
         };
         // Sample throughout the sorted list. A single borrowed word in a large
@@ -171,12 +175,12 @@ fn select(
     defaults: Vec<usize>,
 ) -> Result<Vec<usize>, String> {
     for (i, d) in found.iter().enumerate() {
-        println!(
+        say(format_args!(
             "  {}. [{}] {}",
             i + 1,
             if defaults.contains(&i) { "x" } else { " " },
             d.name
-        );
+        ))?;
     }
     let mut chosen = vec![];
     if !names.is_empty() {
@@ -214,22 +218,31 @@ fn select(
 
 // A slot is either one section of config, or one named child inside it.
 #[derive(Clone, Copy)]
-struct Slot<'a>(&'a str, &'a str, Option<&'a str>);
+struct Slot<'a> {
+    section: &'a str,
+    /// Empty when the slot is the section itself.
+    tag: &'a str,
+    /// The attribute `name` of the child.
+    name: Option<&'a str>,
+}
 
 impl Slot<'_> {
     fn get<'a, 'd>(self, root: Node<'a, 'd>) -> Result<Option<Node<'a, 'd>>, String> {
-        let Some(parent) = unique(root, self.0)? else {
+        let Some(parent) = unique(root, self.section)? else {
             return Ok(None);
         };
-        if self.1.is_empty() {
+        if self.tag.is_empty() {
             return Ok(Some(parent));
         }
         let mut items = parent.children().filter(|n| {
-            n.has_tag_name(self.1) && self.2.is_none_or(|name| n.attribute("name") == Some(name))
+            n.has_tag_name(self.tag)
+                && self
+                    .name
+                    .is_none_or(|name| n.attribute("name") == Some(name))
         });
         let one = items.next();
         if items.next().is_some() {
-            return Err(format!("Ambiguous GoldenDict setting: {}", self.1));
+            return Err(format!("Ambiguous GoldenDict setting: {}", self.tag));
         }
         Ok(one)
     }
@@ -242,21 +255,41 @@ impl Slot<'_> {
             Ok(result)
         } else if value.is_empty() {
             Ok(xml.into())
-        } else if self.1.is_empty() {
+        } else if self.tag.is_empty() {
             append(xml, root, value)
-        } else if let Some(parent) = unique(root, self.0)? {
+        } else if let Some(parent) = unique(root, self.section)? {
             append(xml, parent, &format!("{value}\n "))
         } else {
-            append(xml, root, &format!("<{0}>{value}</{0}>", self.0))
+            append(xml, root, &format!("<{0}>{value}</{0}>", self.section))
         }
     }
 }
 
-const PROGRAM: Slot = Slot("programs", "program", Some("gd-arabic"));
-const HUNSPELL: Slot = Slot("hunspell", "", None);
-const PUNCT: Slot = Slot("preferences", "ignorePunctuation", None);
-const MARKS: Slot = Slot("preferences", "ignoreDiacritics", None);
-const ANKI: Slot = Slot("preferences", "ankiConnectServer", None);
+const PROGRAM: Slot<'_> = Slot {
+    section: "programs",
+    tag: "program",
+    name: Some("gd-arabic"),
+};
+const HUNSPELL: Slot<'_> = Slot {
+    section: "hunspell",
+    tag: "",
+    name: None,
+};
+const PUNCT: Slot<'_> = Slot {
+    section: "preferences",
+    tag: "ignorePunctuation",
+    name: None,
+};
+const MARKS: Slot<'_> = Slot {
+    section: "preferences",
+    tag: "ignoreDiacritics",
+    name: None,
+};
+const ANKI: Slot<'_> = Slot {
+    section: "preferences",
+    tag: "ankiConnectServer",
+    name: None,
+};
 
 fn member(name: &str, id: &str) -> String {
     format!(
@@ -286,7 +319,7 @@ fn edit(
         .ok_or("Invalid morphology path")?
         .to_string();
     if !cfg.hunspell.dictionaries_path.is_empty() {
-        path = cfg.hunspell.dictionaries_path.clone();
+        path.clone_from(&cfg.hunspell.dictionaries_path);
 
         let existing = Path::new(&path);
         if existing != folder {
@@ -310,8 +343,7 @@ fn edit(
     let old_table = cfg.hunspell.id(links::NAME);
     let mut hun = HUNSPELL
         .get(root)?
-        .map(|n| xml[n.range()].to_string())
-        .unwrap_or_else(|| "<hunspell/>".into());
+        .map_or_else(|| "<hunspell/>".into(), |n| xml[n.range()].to_string());
     let hd = Document::parse(&hun).map_err(|_| "Invalid morphology settings")?;
     let h = hd.root_element();
     let attr = h
@@ -372,7 +404,11 @@ fn edit(
         escape(icon)
     );
     result = PROGRAM.put(&result, &program)?;
-    let slot = Slot("groups", "group", Some(&settings.group));
+    let slot = Slot {
+        section: "groups",
+        tag: "group",
+        name: Some(&settings.group),
+    };
     let mut entries = member("gd-arabic", id);
 
     let mut group = if let Some(node) = slot.get(root)? {
@@ -394,9 +430,9 @@ fn edit(
         }
         raw
     } else {
-        let number = (1u64..)
+        let number = (1..=u64::MAX)
             .find(|n| !cfg.groups.iter().any(|g| g.id == n.to_string()))
-            .unwrap();
+            .expect("there are fewer groups than numbers");
         format!(
             r#"<group name="{}" id="{number}"><mutedDictionaries/></group>"#,
             escape(&settings.group)
@@ -476,7 +512,11 @@ impl Backup {
         let mut result = current.to_owned();
         for slot in [
             PROGRAM,
-            Slot("groups", "group", Some(&self.group)),
+            Slot {
+                section: "groups",
+                tag: "group",
+                name: Some(&self.group),
+            },
             HUNSPELL,
             PUNCT,
             MARKS,
@@ -496,10 +536,10 @@ impl Backup {
             if !equal(applied, live) {
                 return Err(format!(
                     "GoldenDict's {} {} settings changed since setup. Refusing to overwrite them.",
-                    slot.0, slot.1
+                    slot.section, slot.tag
                 ));
             }
-            result = slot.put(&result, old.map(|n| &self.before[n.range()]).unwrap_or(""))?;
+            result = slot.put(&result, old.map_or("", |n| &self.before[n.range()]))?;
         }
         parse(&result)?;
         Ok(result)
@@ -542,7 +582,7 @@ struct Change {
 
 impl Change {
     fn new(path: &Path, bytes: &[u8]) -> io::Result<Self> {
-        let dir = path.parent().unwrap();
+        let dir = path.parent().expect("a file has a folder");
         fs::create_dir_all(dir)?;
         let next = temporary(dir, bytes)?;
         let old = if path.try_exists()? {
@@ -586,14 +626,14 @@ fn commit(changes: Vec<Change>, path: &Path, original: &str) -> Result<(), Strin
 pub(crate) fn uninstall(settings: &Settings, dry: bool) -> Result<(), String> {
     let (path, xml, state, backup) = profile(settings)?;
     let Some(backup) = backup else {
-        println!("No setup backup found. Nothing changed.");
+        say(format_args!("No setup backup found. Nothing changed."))?;
         return Ok(());
     };
     let restored = backup.restore(&xml)?;
-    println!(
+    say(format_args!(
         "Restore GoldenDict settings from {}. Keep indexes, dictionaries and Anki cards.",
         state.display()
-    );
+    ))?;
     if !dry {
         commit(
             vec![Change::new(&path, restored.as_bytes()).map_err(|e| e.to_string())?],
@@ -606,14 +646,25 @@ pub(crate) fn uninstall(settings: &Settings, dry: bool) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn run(
-    settings: &Settings,
-    dry: bool,
-    yes: bool,
-    names: &[String],
-    mut with_anki: bool,
-    mut preferences: bool,
-) -> Result<(), String> {
+/// What the user has already decided on the command line.
+#[derive(Debug)]
+pub(crate) struct Choices<'a> {
+    pub mode: Mode,
+    /// Names or ids of dictionaries.
+    pub names: &'a [String],
+    pub anki: bool,
+    /// Change GoldenDict's search for all languages.
+    pub preferences: bool,
+}
+
+pub(crate) fn run(settings: &Settings, choices: Choices<'_>) -> Result<(), String> {
+    let Choices {
+        mode,
+        names,
+        anki: mut with_anki,
+        mut preferences,
+    } = choices;
+    let dry = mode == Mode::DryRun;
     let (path, xml, state, backup) = profile(settings)?;
     if !dry {
         closed()?;
@@ -622,10 +673,10 @@ pub(crate) fn run(
     let cfg = Config::of(doc.root_element());
     let morph = morph::Morph::open(&settings.data_dir.join(morph::FILE_NAME))?;
     let found = discover(doc.root_element(), &cfg, settings)?;
-    println!(
+    say(format_args!(
         "GoldenDict: {}\nDictionaries with Arabic headwords:",
         path.display()
-    );
+    ))?;
     let group = cfg.group(&settings.group);
     let defaults = found
         .iter()
@@ -633,7 +684,7 @@ pub(crate) fn run(
         .filter(|(_, d)| group.is_none_or(|g| g.dictionaries.iter().any(|m| m.id == d.id)))
         .map(|(i, _)| i)
         .collect();
-    let interactive = !dry && !yes;
+    let interactive = mode == Mode::Ask;
     if interactive && !io::stdin().is_terminal() {
         return Err("Use --dry-run to preview, then --yes to apply without prompting.".into());
     }
@@ -651,13 +702,13 @@ pub(crate) fn run(
             )?;
         }
         if !preferences {
-            println!("Keeping global search preferences. Root links may be limited. Use --search-preferences to change them.");
+            say(format_args!("Keeping global search preferences. Root links may be limited. Use --search-preferences to change them."))?;
         }
     }
     if interactive
         && !with_anki
         && settings.anki.router_file.is_empty()
-        && cfg.anki == Default::default()
+        && cfg.anki == AnkiConnect::default()
     {
         with_anki =
             confirm("Set up Anki now? This changes GoldenDict's global Anki destination. [y/N]")?;
@@ -670,22 +721,24 @@ pub(crate) fn run(
         .filter(|p| p.is_absolute() && p.canonicalize().ok().as_ref() == Some(&binary))
         .unwrap_or(binary);
     let mut updated = edit(&xml, settings, &chosen, &binary, preferences)?;
-    println!(
+    say(format_args!(
         "{} group '{}', keep existing members, add gd-arabic first and Arabic morphology last.",
         if group.is_some() { "Update" } else { "Create" },
         settings.group
-    );
+    ))?;
     for dictionary in &chosen {
-        println!("  Include {}", dictionary.name);
+        say(format_args!("  Include {}", dictionary.name))?;
     }
     if preferences {
-        println!("Global search for all languages: ignore punctuation and respect diacritics.");
+        say(format_args!(
+            "Global search for all languages: ignore punctuation and respect diacritics."
+        ))?;
     }
-    println!(
+    say(format_args!(
         "Build headwords and links in {}. Anki: {}.",
         settings.data_dir.display(),
         if with_anki { "configure" } else { "unchanged" }
-    );
+    ))?;
 
     let before = match backup {
         Some(b) if b.group != settings.group => {
@@ -712,7 +765,7 @@ pub(crate) fn run(
         return Err("Cancelled.".into());
     }
     let io = |e: io::Error| e.to_string();
-    let stage = tempfile::tempdir_in(path.parent().unwrap()).map_err(io)?;
+    let stage = tempfile::tempdir_in(path.parent().expect("a file has a folder")).map_err(io)?;
     let config = stage.path().join("config");
     let private = temporary(stage.path(), updated.as_bytes()).map_err(io)?;
     drop(private.persist(&config).map_err(|e| io(e.error))?);
@@ -766,7 +819,7 @@ pub(crate) fn run(
     }
     commit(changes, &path, &xml)?;
     if updated != xml {
-        println!("Private settings backup: {}", state.display());
+        say(format_args!("Private settings backup: {}", state.display()))?;
     }
     Ok(())
 }
@@ -842,7 +895,7 @@ mod tests {
         let home = home_with_goldendict();
         let settings = settings(home.path());
         let xml = format!(
-            r#"<config><dictionaryOrder>{}{}{}</dictionaryOrder><groups/><programs/><hunspell/><preferences><theme>dark</theme></preferences></config>"#,
+            r"<config><dictionaryOrder>{}{}{}</dictionaryOrder><groups/><programs/><hunspell/><preferences><theme>dark</theme></preferences></config>",
             member("Arabic & English", &"a".repeat(32)),
             member("Another", &"b".repeat(32)),
             member("Japanese", &"d".repeat(32))

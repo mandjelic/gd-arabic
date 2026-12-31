@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Optional mpvacious setup. Record ownership separately from GoldenDict setup.
 mod player;
-use crate::{container::temporary, settings::Settings};
+use crate::{
+    cli::{say, Mode},
+    container::temporary,
+    settings::Settings,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     env, fs,
@@ -22,7 +26,7 @@ fn ask(question: &str) -> Result<bool, String> {
     if !io::stdin().is_terminal() {
         return Ok(false);
     }
-    eprint!("{question} [y/N] ");
+    crate::cli::prompt(&format!("{question} [y/N]"));
     let mut answer = String::new();
     io::stdin()
         .read_line(&mut answer)
@@ -68,7 +72,7 @@ fn write(p: &Path, before: Option<&str>, after: Option<&str>) -> io::Result<()> 
     if before == after {
         return Ok(());
     }
-    let dir = p.parent().unwrap();
+    let dir = p.parent().expect("a file has a folder");
     fs::create_dir_all(dir)?;
     if p.is_symlink() || read(p).map_err(io::Error::other)?.as_deref() != before {
         return Err(io::Error::other(format!(
@@ -84,7 +88,7 @@ fn write(p: &Path, before: Option<&str>, after: Option<&str>) -> io::Result<()> 
             f.persist_noclobber(p)?;
         }
     } else {
-        fs::remove_file(p)?
+        fs::remove_file(p)?;
     }
     Ok(())
 }
@@ -92,21 +96,22 @@ fn write(p: &Path, before: Option<&str>, after: Option<&str>) -> io::Result<()> 
 fn profile(s: &Settings) -> Result<String, String> {
     let mut out = String::new();
     for line in include_str!("../../assets/mpvacious/gd-arabic.conf").lines() {
-        let value = match line.split_once('=').map(|(k, _)| k) {
-            Some("deck_name") => Some(&s.anki.deck),
-            Some("model_name") => Some(&s.anki.model),
-            Some("sentence_field") => Some(&s.anki.sentence),
+        let key = line.split_once('=').map_or("", |(key, _)| key);
+        let value = match key {
+            "deck_name" => Some(&s.anki.deck),
+            "model_name" => Some(&s.anki.model),
+            "sentence_field" => Some(&s.anki.sentence),
             _ => None,
         };
         if let Some(v) = value {
             if v.contains(['\n', '\r', '\0']) {
                 return Err("Invalid newline or NUL in Anki settings".into());
             }
-            out.push_str(line.split_once('=').unwrap().0);
+            out.push_str(key);
             out.push('=');
-            out.push_str(v)
+            out.push_str(v);
         } else {
-            out.push_str(line)
+            out.push_str(line);
         }
         out.push('\n');
     }
@@ -144,18 +149,18 @@ fn register(old: Option<&str>, base: bool, activate: bool) -> Result<String, Str
                 }
                 *seen = true;
                 if key == "profiles" && !v.split(',').any(|n| n == "gd-arabic") {
-                    out.push_str(&format!("{content},gd-arabic{end}"))
+                    out.push_str(&format!("{content},gd-arabic{end}"));
                 } else if key == "active" && activate {
-                    out.push_str(&format!("active=gd-arabic{end}"))
+                    out.push_str(&format!("active=gd-arabic{end}"));
                 } else {
-                    out.push_str(line)
+                    out.push_str(line);
                 }
             }
             _ => out.push_str(line),
         }
     }
     if (!profiles || !active) && !out.is_empty() && !out.ends_with('\n') {
-        out.push_str(eol)
+        out.push_str(eol);
     }
     if !profiles {
         let names = if fresh {
@@ -163,7 +168,7 @@ fn register(old: Option<&str>, base: bool, activate: bool) -> Result<String, Str
         } else {
             "subs2srs,subs2srs_english"
         };
-        out.push_str(&format!("profiles={names},gd-arabic{eol}"))
+        out.push_str(&format!("profiles={names},gd-arabic{eol}"));
     }
     if !active {
         let name = if activate || fresh {
@@ -171,7 +176,7 @@ fn register(old: Option<&str>, base: bool, activate: bool) -> Result<String, Str
         } else {
             "subs2srs"
         };
-        out.push_str(&format!("active={name}{eol}"))
+        out.push_str(&format!("active={name}{eol}"));
     }
     Ok(out)
 }
@@ -217,11 +222,10 @@ fn locate(name: &str, explicit: Option<PathBuf>) -> Result<Option<PathBuf>, Stri
         return Ok(player::find(name));
     };
     if !p.is_file()
-        || !p
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .eq_ignore_ascii_case(&format!("{name}{}", env::consts::EXE_SUFFIX))
+        || !p.file_name().is_some_and(|file| {
+            file.to_string_lossy()
+                .eq_ignore_ascii_case(&format!("{name}{}", env::consts::EXE_SUFFIX))
+        })
     {
         return Err(format!("Expected a {name} executable at {}", p.display()));
     }
@@ -234,14 +238,14 @@ fn has_plugin(root: &Path) -> bool {
             && player::plugin(Path::new("/etc/mpv")))
 }
 
-pub(crate) fn setup(s: &Settings, opts: Options, dry: bool, yes: bool) -> Result<(), String> {
+pub(crate) fn setup(s: &Settings, opts: Options, mode: Mode) -> Result<(), String> {
     let mut mpv = locate("mpv", opts.mpv)?;
     let gd = locate("goldendict", opts.gd)?;
     if gd.is_none() {
-        println!("Missing goldendict on PATH. Install GoldenDict-ng or pass --goldendict FILE on Windows.")
+        say(format_args!("Missing goldendict on PATH. Install GoldenDict-ng or pass --goldendict FILE on Windows."))?;
     }
     if mpv.is_none() {
-        mpv = player::install(dry, opts.install, yes)?
+        mpv = player::install(mode, opts.install)?;
     }
     let root = std::path::absolute(match opts.dir {
         Some(p) => p,
@@ -288,46 +292,48 @@ pub(crate) fn setup(s: &Settings, opts: Options, dry: bool, yes: bool) -> Result
         .filter_map(|p| p.parent().map(Path::to_owned))
         .collect();
     let paths = path_change("plan", &dirs)?;
-    println!("mpv config: {}", root.display());
+    say(format_args!("mpv config: {}", root.display()))?;
     if install {
-        println!(
+        say(format_args!(
             "Download mpvacious {} from GitHub and verify SHA-256.",
             player::REV
-        )
+        ))?;
     } else {
-        println!("Keep existing mpvacious.")
+        say(format_args!("Keep existing mpvacious."))?;
     }
     for p in &paths {
-        println!("Add to Windows user PATH: {}", p.display())
+        say(format_args!("Add to Windows user PATH: {}", p.display()))?;
     }
     let generated = existing.is_none().then(|| profile(s)).transpose()?;
     if generated.is_some() {
-        println!(
+        say(format_args!(
             "Create {} for {} / {}.",
             arabic.display(),
             s.anki.deck,
             s.anki.model
-        )
+        ))?;
     } else {
-        println!("Keep existing {}.", arabic.display())
+        say(format_args!("Keep existing {}.", arabic.display()))?;
     }
     if change {
-        println!("Register gd-arabic in {}.", list.display())
+        say(format_args!("Register gd-arabic in {}.", list.display()))?;
     }
-    println!(
+    say(format_args!(
         "Startup profile: {}",
         new.lines()
             .find_map(|l| l.strip_prefix("active="))
             .unwrap_or("subs2srs")
-    );
-    if dry {
+    ))?;
+    if mode == Mode::DryRun {
         return Ok(());
     }
     if !install && !change && generated.is_none() && paths.is_empty() {
-        println!("Already configured. Press a then p to cycle profiles.");
+        say(format_args!(
+            "Already configured. Press a then p to cycle profiles."
+        ))?;
         return Ok(());
     }
-    if !yes && !ask("Quit mpv first. Apply these video changes?")? {
+    if mode == Mode::Ask && !ask("Quit mpv first. Apply these video changes?")? {
         return Err("Cancelled. Use --yes for noninteractive setup.".into());
     }
     let ioerr = |e: io::Error| e.to_string();
@@ -341,13 +347,13 @@ pub(crate) fn setup(s: &Settings, opts: Options, dry: bool, yes: bool) -> Result
         None
     };
     if generated.is_some() {
-        saved.profile = generated.clone()
+        saved.profile.clone_from(&generated);
     }
     if change {
         if saved.registered.is_none() {
-            saved.original = old.clone()
+            saved.original.clone_from(&old);
         }
-        saved.registered = Some(new.clone())
+        saved.registered = Some(new.clone());
     }
     saved.paths.extend(paths.clone());
     // Journal before making changes. Undo also accepts an unapplied step.
@@ -360,7 +366,7 @@ pub(crate) fn setup(s: &Settings, opts: Options, dry: bool, yes: bool) -> Result
     .map_err(ioerr)?;
     let apply = || -> Result<(), String> {
         if let Some((_tmp, src)) = staged {
-            fs::create_dir_all(plugin.parent().unwrap()).map_err(ioerr)?;
+            fs::create_dir_all(plugin.parent().expect("a file has a folder")).map_err(ioerr)?;
             fs::rename(src, &plugin).map_err(ioerr)?;
         }
         write(&arabic, None, generated.as_deref()).map_err(ioerr)?;
@@ -370,12 +376,14 @@ pub(crate) fn setup(s: &Settings, opts: Options, dry: bool, yes: bool) -> Result
     };
     apply().map_err(|e| format!("{e}. Run gd-arabic uninstall-video to undo video setup."))?;
     if !paths.is_empty() {
-        println!("Reopen terminals and restart mpv for PATH changes.")
+        say(format_args!(
+            "Reopen terminals and restart mpv for PATH changes."
+        ))?;
     }
     if let Some(p) = mpv {
-        player::check(&p);
+        player::check(&p)?;
     }
-    println!("Open a video with Arabic text subtitles. Press a then p to cycle profiles, c to select a line and t for autocopy.");
+    say(format_args!("Open a video with Arabic text subtitles. Press a then p to cycle profiles, c to select a line and t for autocopy."))?;
     Ok(())
 }
 
@@ -383,7 +391,7 @@ pub(crate) fn undo(s: &Settings, dry: bool) -> Result<(), String> {
     let record = state(s);
     let raw = read(&record)?;
     let Some(b) = backup(raw.as_deref())? else {
-        println!("No video setup backup. Nothing changed.");
+        say(format_args!("No video setup backup. Nothing changed."))?;
         return Ok(());
     };
     let mut changes = Vec::new();
@@ -401,8 +409,8 @@ pub(crate) fn undo(s: &Settings, dry: bool) -> Result<(), String> {
                 p.display()
             ));
         }
-        println!("Undo changes to {}", p.display());
-        changes.push((p, expected, original))
+        say(format_args!("Undo changes to {}", p.display()))?;
+        changes.push((p, expected, original));
     }
     let plugin = b.root.join(PLUGIN);
     let remove = b.plugin.is_some() && plugin.try_exists().map_err(|e| e.to_string())?;
@@ -412,26 +420,32 @@ pub(crate) fn undo(s: &Settings, dry: bool) -> Result<(), String> {
         {
             return Err("mpvacious changed after setup. Keeping it and the backup.".into());
         }
-        println!("Remove installed {}", plugin.display())
+        say(format_args!("Remove installed {}", plugin.display()))?;
     }
     for p in &b.paths {
-        println!("Remove from Windows user PATH: {}", p.display())
+        say(format_args!(
+            "Remove from Windows user PATH: {}",
+            p.display()
+        ))?;
     }
     if dry {
         return Ok(());
     }
     path_change("remove", &b.paths)?;
     for (p, expected, original) in changes {
-        write(&p, Some(&expected), original.as_deref()).map_err(|e| e.to_string())?
+        write(&p, Some(&expected), original.as_deref()).map_err(|e| e.to_string())?;
     }
     if remove {
-        fs::remove_dir_all(plugin).map_err(|e| e.to_string())?
+        fs::remove_dir_all(plugin).map_err(|e| e.to_string())?;
     }
     write(&record, raw.as_deref(), None).map_err(|e| e.to_string())?;
-    println!("Video setup undone. The mpv player is still installed.");
+    say(format_args!(
+        "Video setup undone. The mpv player is still installed."
+    ))?;
     Ok(())
 }
 
+/// Without `requested` it checks only a set-up that this program made, and only by reading files.
 pub(crate) fn doctor(s: &Settings, requested: bool) -> Result<(), String> {
     let saved = backup(read(&state(s))?.as_deref())?;
     if !requested && saved.is_none() {
@@ -443,17 +457,19 @@ pub(crate) fn doctor(s: &Settings, requested: bool) -> Result<(), String> {
         None => player::config(mpv.as_deref())?,
     };
     let list = read(&root.join(LIST))?.unwrap_or_default();
-    println!("Video checks in {}", root.display());
+    say(format_args!("Video checks in {}", root.display()))?;
     let profile_text = read(&root.join(PROFILE))?.unwrap_or_default();
     let sends_to_dictionary = profile_text
         .lines()
         .any(|l| l.trim() == "autoclip_method=goldendict");
+    // Only `doctor --video` starts mpv.
+    let has_mpv = match &mpv {
+        Some(mpv) if requested => player::check(mpv)?,
+        found => found.is_some(),
+    };
     let mut ok = true;
     for (name, found) in [
-        (
-            "mpv on PATH",
-            mpv.as_ref().is_some_and(|p| player::check(p)),
-        ),
+        ("mpv on PATH", has_mpv),
         (
             "goldendict on PATH",
             player::on_path("goldendict").is_some(),
@@ -469,23 +485,27 @@ pub(crate) fn doctor(s: &Settings, requested: bool) -> Result<(), String> {
                 .any(|v| v.split(',').any(|n| n == "gd-arabic")),
         ),
     ] {
-        println!(
+        say(format_args!(
             "{} {name}",
             if found {
                 "OK"
             } else {
                 "Missing or unsupported"
             }
-        );
+        ))?;
         ok &= found;
     }
     if profile_text.lines().any(|l| l.trim() == "use_ffmpeg=yes")
         && player::on_path("ffmpeg").is_none()
     {
-        println!("Missing ffmpeg requested by the Arabic profile.");
+        say(format_args!(
+            "Missing ffmpeg requested by the Arabic profile."
+        ))?;
         ok = false;
     }
-    println!("Use selectable text subtitles such as .srt. Burned-in text cannot be copied.");
+    say(format_args!(
+        "Use selectable text subtitles such as .srt. Burned-in text cannot be copied."
+    ))?;
     if ok {
         Ok(())
     } else {

@@ -9,7 +9,7 @@ The package installers run `build-data`.
 | `gd-arabic build-data --db FILE [--root-evidence TSV]` | Compiles the morphology database and optional local dictionary evidence into `morph.idx`. |
 | `gd-arabic index` | Builds `headwords.idx` from the headword lists that GoldenDict wrote. |
 | `gd-arabic links` | Writes the link table, `ar_GDARABIC.aff` and `ar_GDARABIC.dic`, from the two indexes. |
-| `gd-arabic doctor` | Checks the whole set-up and says what is missing or out of date. It only reads. |
+| `gd-arabic doctor` | Checks the whole set-up and says what is missing or out of date. It only reads. With `--video` it also asks mpv for its version. |
 | `gd-arabic analyze TEXT…` | Shows for each word of a text which dictionary forms it can belong to, the most probable one first. |
 | `gd-arabic lex WORD…` | Shows what `morph.idx` holds for a dictionary form: word class, root and meaning. |
 | `gd-arabic dict-id FILE…` | Prints the id that GoldenDict gives the dictionary with this main file. |

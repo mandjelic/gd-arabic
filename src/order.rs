@@ -490,7 +490,7 @@ mod tests {
             .map(|r| (r.lexfull, r.pos, r.root))
             .collect();
         assert_eq!(lexemes.len(), 5);
-        lexemes.sort();
+        lexemes.sort_unstable();
         lexemes.dedup();
         assert_eq!(lexemes.len(), 5);
     }

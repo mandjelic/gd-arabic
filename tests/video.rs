@@ -63,7 +63,7 @@ fn multilingual_setup_preserves_the_active_profile_and_rolls_back() {
         "sentence_field=Text",
         "ankiconnect_url=127.0.0.1:9999",
     ] {
-        assert!(profile.lines().any(|l| l == setting))
+        assert!(profile.lines().any(|l| l == setting));
     }
     cmd(&h, "setup-video")
         .args(["--yes", "--activate"])
@@ -159,4 +159,52 @@ fn preview_and_failed_download_leave_profiles_alone() {
         .next()
         .is_none());
     assert!(!h.path().join("data").exists());
+}
+
+/// Replaces the player by one that leaves a file behind when it is started.
+fn watch_player(home: &TempDir) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let started = home.path().join("started");
+    let player = home.path().join("bin/mpv");
+    let script = format!(
+        "#!/bin/sh\n: > '{}'\necho 'mpv 0.41.0'\n",
+        started.display()
+    );
+    fs::write(&player, script).unwrap();
+    fs::set_permissions(&player, fs::Permissions::from_mode(0o755)).unwrap();
+    started
+}
+
+#[test]
+fn doctor_starts_the_player_only_on_request() {
+    let h = fixture();
+    cmd(&h, "setup-video").arg("--yes").assert().success();
+    let started = watch_player(&h);
+    let output = cmd(&h, "doctor").output().unwrap();
+    assert!(String::from_utf8_lossy(&output.stdout).contains("OK mpv on PATH"));
+    assert!(!started.exists());
+    cmd(&h, "doctor").arg("--video").output().unwrap();
+    assert!(started.exists());
+}
+
+#[test]
+fn doctor_tells_the_failures_of_both_parts() {
+    let h = fixture();
+    cmd(&h, "setup-video").arg("--yes").assert().success();
+    fs::remove_file(h.path().join("mpv/scripts/mpvacious/main.lua")).unwrap();
+    let output = cmd(&h, "doctor").output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let message = String::from_utf8(output.stderr).unwrap();
+    assert!(message.contains("checks have failed"), "{message}");
+    assert!(message.contains("Video setup incomplete"), "{message}");
+}
+
+#[test]
+fn a_reader_that_has_gone_is_no_error() {
+    let h = fixture();
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut preview = cmd(&h, "setup-video");
+    preview.arg("--dry-run").stdout(writer);
+    preview.assert().success().stderr("");
 }

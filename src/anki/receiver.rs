@@ -71,7 +71,7 @@ fn run(
     exited: impl FnOnce() + Send + 'static,
 ) -> Result<(), String> {
     let stopped = Arc::new(AtomicBool::new(false));
-    let stop = stopped.clone();
+    let stop = Arc::clone(&stopped);
     thread::spawn(move || {
         exited();
         stop.store(true, Ordering::Release);
@@ -111,11 +111,12 @@ fn run(
 }
 
 fn handle(mut stream: TcpStream, settings: &Settings, port: u16, pid: u32, turn: &Mutex<()>) {
+    // GoldenDict counts from its connection, so the time to receive the request is part of it.
+    let deadline = Instant::now() + EXPORT_TIME;
     let result = http::receive(&mut stream, port).and_then(|request| {
         if request["action"] == PING {
             return Ok(json!({"goldendict":pid}));
         }
-        let deadline = Instant::now() + EXPORT_TIME;
         // One at a time, or two first exports could both create the deck.
         let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
         let result = if Instant::now() < deadline {
@@ -279,7 +280,8 @@ mod tests {
         assert!(note.get("video").is_none() && note.get("picture").is_none());
         let sound = &note["audio"][0];
         let filename = sound["filename"].as_str().unwrap();
-        assert!(filename.starts_with("gd-arabic-") && filename.ends_with(".mp3"));
+        assert!(filename.starts_with("gd-arabic-"));
+        assert_eq!(Path::new(filename).extension().unwrap(), "mp3");
         assert_eq!(
             sound,
             &json!({"filename": filename, "fields":["Audio"],"data":"QUJD"})

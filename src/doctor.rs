@@ -684,6 +684,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_program_can_be_started_through_a_symbolic_link() {
         let folder = tempfile::tempdir().unwrap();

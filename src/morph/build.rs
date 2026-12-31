@@ -11,7 +11,12 @@ use std::path::Path;
 
 use super::evidence::Evidence;
 pub use super::evidence::Matches;
-use super::format::*;
+use super::format::{
+    BIG, B_BW, B_D3TOK, B_DIAC, B_GLOSS, B_LEX, B_ROOT, HEADER_SIZE, H_DASH_ID, H_MAX_PREFIX,
+    H_MAX_SUFFIX, H_N_ENTRIES, H_N_PCAT, H_N_STRINGS, H_N_TCAT, H_N_XCAT, H_REC_SIZE, H_SECTIONS,
+    H_VERSION, LOGP, MAGIC, MAGIC_ALL, REC_SIZE, SEC_AB, SEC_AC, SEC_BC, SEC_PCAT, SEC_RECORDS,
+    SEC_STR_BYTES, SEC_STR_OFF, SEC_TCAT, SEC_XCAT, SMALL, S_ASP, S_NUM, S_POS, S_VOX, VERSION,
+};
 use super::overrides::db_mark_order;
 use super::{lexgloss, plain_alef, rootinfo};
 use crate::container::{join, replace_file};

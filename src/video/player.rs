@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use super::*;
+use super::{ask, env, fs, io, say, Mode, Path, PathBuf};
+use crate::container::hex;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::process::Command;
@@ -65,7 +66,7 @@ pub(super) fn config(mpv: Option<&Path>) -> Result<PathBuf, String> {
     Ok(root.join("mpv"))
 }
 
-pub(super) fn install(dry: bool, allowed: bool, yes: bool) -> Result<Option<PathBuf>, String> {
+pub(super) fn install(mode: Mode, allowed: bool) -> Result<Option<PathBuf>, String> {
     let commands: &[&str] = if cfg!(windows) {
         &["winget install --exact --id shinchiro.mpv --source winget"]
     } else {
@@ -79,24 +80,26 @@ pub(super) fn install(dry: bool, allowed: bool, yes: bool) -> Result<Option<Path
     };
     let Some(line) = commands
         .iter()
-        .find(|s| find(s.split_whitespace().next().unwrap()).is_some())
+        .find(|s| s.split_whitespace().next().and_then(find).is_some())
     else {
-        if dry {
-            println!("Missing mpv. Install from https://mpv.io/installation/");
+        if mode == Mode::DryRun {
+            say(format_args!(
+                "Missing mpv. Install from https://mpv.io/installation/"
+            ))?;
             return Ok(None);
         }
         return Err("Install mpv from https://mpv.io/installation/ or pass --mpv FILE.".into());
     };
     let prefix = if cfg!(windows) { "" } else { "sudo " };
-    println!("Missing mpv. Package command: {prefix}{line}");
-    if dry {
+    say(format_args!("Missing mpv. Package command: {prefix}{line}"))?;
+    if mode == Mode::DryRun {
         return Ok(None);
     }
-    if !allowed && (yes || !ask("Install mpv using this command?")?) {
+    if !allowed && (mode == Mode::Yes || !ask("Install mpv using this command?")?) {
         return Err("Install mpv first or run setup-video --install-mpv.".into());
     }
     let mut args = prefix.split_whitespace().chain(line.split_whitespace());
-    let program = args.next().unwrap();
+    let program = args.next().expect("a command begins with a program");
     run(Command::new(find(program).ok_or_else(|| format!("Missing {program}"))?).args(args))?;
     find("mpv").map(Some).ok_or(
         "Cannot locate mpv after installation. Reopen your terminal or pass --mpv FILE.".into(),
@@ -131,9 +134,14 @@ pub(super) fn files(dir: &Path) -> io::Result<Files> {
             let p = entry.path();
             let kind = entry.file_type()?;
             if kind.is_dir() {
-                visit(base, &p, out)?
+                visit(base, &p, out)?;
             } else if kind.is_file() {
-                out.insert(p.strip_prefix(base).unwrap().into(), digest(fs::read(p)?));
+                out.insert(
+                    p.strip_prefix(base)
+                        .expect("it was found in this folder")
+                        .into(),
+                    digest(&fs::read(p)?),
+                );
             } else {
                 return Err(io::Error::other("Unexpected link in mpvacious"));
             }
@@ -162,7 +170,7 @@ pub(super) fn download(tmp: &Path) -> Result<PathBuf, String> {
         .arg(format!(
             "https://codeload.github.com/Ajatt-Tools/mpvacious/tar.gz/{REV}"
         )))?;
-    let hash = digest(fs::read(&archive).map_err(|e| e.to_string())?);
+    let hash = digest(&fs::read(&archive).map_err(|e| e.to_string())?);
     if hash != "41140e8854798141ec7daba0f2d12c6acb3652e122c57b36120dc52bc5916ccd" {
         return Err("mpvacious archive checksum mismatch. Nothing extracted.".into());
     }
@@ -181,7 +189,7 @@ pub(super) fn download(tmp: &Path) -> Result<PathBuf, String> {
     Ok(src)
 }
 
-pub(super) fn check(mpv: &Path) -> bool {
+pub(super) fn check(mpv: &Path) -> Result<bool, String> {
     let probe = |flag: &str| {
         Command::new(mpv)
             .args(["--no-config", "--load-scripts=no", flag])
@@ -195,7 +203,7 @@ pub(super) fn check(mpv: &Path) -> bool {
     };
     let version = probe("--version");
     let line = version.lines().next().unwrap_or("Cannot run mpv");
-    println!("{line}");
+    say(format_args!("{line}"))?;
     let supported = line
         .split_whitespace()
         .nth(1)
@@ -211,20 +219,19 @@ pub(super) fn check(mpv: &Path) -> bool {
                     >= 41
         });
     if !supported {
-        println!("Check mpv version. The bundled setup targets mpv 0.41 or newer.")
+        say(format_args!(
+            "Check mpv version. The bundled setup targets mpv 0.41 or newer."
+        ))?;
     }
     if !probe("--ovc=help").contains("libwebp") || !probe("--oac=help").contains("libopus") {
-        println!(
+        say(format_args!(
             "Media warning: check WebP/Opus encoders or configure use_ffmpeg=yes with FFmpeg."
-        );
+        ))?;
     } else {
-        println!("mpv supports WebP and Opus.")
+        say(format_args!("mpv supports WebP and Opus."))?;
     }
-    supported
+    Ok(supported)
 }
-fn digest(data: Vec<u8>) -> String {
-    Sha256::digest(data)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+fn digest(data: &[u8]) -> String {
+    hex(&Sha256::digest(data))
 }
