@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run against the actual release archive with isolated settings and data.
 set -euo pipefail
+test_dir=$(realpath "$(dirname "$0")")
 archive="gd-arabic-linux-$(uname -m).tar.gz"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -25,6 +26,7 @@ printf '#!/bin/sh\nexit 1\n' > offline/curl
 chmod +x offline/curl
 PATH="$work/offline:$PATH" bash gd-arabic/install.sh
 "$bin" --version
+python3 "$test_dir/setup.py" "$bin" "$data/morph.idx"
 
 # A corrupt download must leave an existing executable and index untouched.
 mv "$data/src/morphology.db" "$work/saved.db"

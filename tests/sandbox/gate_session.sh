@@ -97,12 +97,13 @@ python3 -B "$harness/gate_cfgtest.py" "$installer" "$config" /tmp/sb/cfgtest > "
 
 echo "gd-arabic is installed."
 members=()
+selection=()
 while IFS=$'\t' read -r name id; do
   [ "$name" != "Japanese morphology" ] || continue
   [ -e "$index/${id}_HW_x" ] || stop "dict-id gives $name the id $id, but GoldenDict has no headword list with this id"
   case $name in
     GATE-JA | GATE-ID*) ;;
-    *) members+=(--member "gd-arabic: $name=$id") ;;
+    *) members+=(--member "gd-arabic: $name=$id"); selection+=(--dictionary "$id") ;;
   esac
 done < "$logs/ids.txt"
 table=$(id_of "$morphology/ar_GDARABIC.aff")
@@ -117,12 +118,28 @@ cmp "$logs/install-dry-run.txt" "$logs/install.txt" || stop "the dry run has sho
 diff "$config.before-gd-arabic" "$config" > "$logs/install.diff" || true
 [ "$(grep -c '^<' "$logs/install.diff")" = 0 ] || stop "a line of the settings was changed: see install.diff"
 [ "$(grep -c '^>' "$logs/install.diff")" = "$(wc -l < "$logs/install.txt")" ] || stop "see install.diff"
-"$program" index > "$logs/index.txt"
-! grep 'no headword list' "$logs/index.txt" >&2 || stop "index did not find these lists"
-"$program" links > "$logs/links.txt"
+# Restore the pre-install profile after the legacy script checks. Exercise
+# native setup against the real multilingual config and the actual caches.
+cp "$config.before-gd-arabic" "$config"
 if [ ! -d /tmp/sb/Anki2 ]; then
   ln -s "$XDG_DATA_HOME"/gd-arabic/hunspell/ar_GDARABIC.{aff,dic} "$morphology"
 fi
+"$program" setup --dry-run "${selection[@]}" > "$logs/setup-preview.txt"
+cmp "$config.before-gd-arabic" "$config"
+if [ ! -d /tmp/sb/Anki2 ]; then
+  if "$program" setup --yes --anki "${selection[@]}" > "$logs/router-conflict.txt" 2>&1; then
+    stop "setup replaced the multilingual Anki route"
+  fi
+  grep -q 'custom Anki settings' "$logs/router-conflict.txt"
+  cmp "$config.before-gd-arabic" "$config"
+fi
+"$program" setup --yes "${selection[@]}" > "$logs/setup.txt"
+cp "$config" "$logs/first-setup.xml"
+"$program" setup --yes > "$logs/setup-again.txt"
+cmp "$logs/first-setup.xml" "$config"
+"$program" uninstall > "$logs/uninstall.txt"
+cmp "$config.before-gd-arabic" "$config"
+"$program" setup --yes "${selection[@]}" > "$logs/setup-final.txt"
 
 if [ -d /tmp/sb/Anki2 ]; then
   echo "Testing a fresh Anki profile with only AnkiConnect."
@@ -154,6 +171,10 @@ start_goldendict 2 vnc:size=1280x900
 again=(python3 -B "$installer" --config "$config" --program-name another --command "$program" --group Another
   --member "another: GATE-W1=$(id_of "$dictionaries/GATE-W1/GATE-W1.ifo")" --hunspell ar_TEST)
 before=$(sha256sum < "$config")
+if "$program" setup --yes > "$logs/setup-running.txt" 2>&1; then
+  stop "setup changed a running profile"
+fi
+grep -q 'Quit GoldenDict' "$logs/setup-running.txt"
 "${again[@]}" --dry-run > "$logs/running-dry-run.txt" 2>&1 || stop "the dry run beside GoldenDict failed"
 for line in 'note: GoldenDict is running; a real run would refuse' '  <enabled>ar_TEST</enabled>'; do
   grep -qxF "$line" "$logs/running-dry-run.txt" || stop "the dry run beside GoldenDict did not print: $line"
@@ -180,4 +201,9 @@ fi
 printf '{"result": "%s", "names left": %s, "name of the link table": "%s"}\n' "$result" "$left" "$name" \
   > "$logs/gate-19.json"
 echo "G19  $result${note:+     $note}"
+"$program" uninstall > "$logs/after-exit.txt"
+grep -q 'name="日本語"' "$config"
+grep -q 'name="Another program"' "$config"
+grep -q 'VocabKanji' "$config"
+! grep -q 'name="Arabic"' "$config" || stop "Arabic group left after uninstall"
 exit "$failed"

@@ -13,7 +13,7 @@ use tempfile::NamedTempFile;
 
 use super::{collection, http};
 use crate::doctor::goldendict_start;
-use crate::gd::config::AnkiConnect;
+use crate::gd::config::{append, unique, AnkiConnect};
 use crate::settings::{Anki, Settings};
 use crate::text::html_escape;
 
@@ -44,34 +44,13 @@ pub(crate) fn receiver_port(anki: &Anki, server: &AnkiConnect) -> Result<Option<
     Ok(Some(server.port))
 }
 
-fn unique<'a, 'd>(parent: Node<'a, 'd>, name: &str) -> Result<Option<Node<'a, 'd>>, String> {
-    let mut nodes = parent.children().filter(|child| child.has_tag_name(name));
-    let node = nodes.next();
-    if nodes.next().is_some() {
-        return Err(format!("duplicate <{name}> in GoldenDict settings"));
-    }
-    Ok(node)
-}
-
-fn append(xml: &str, parent: Node, child: &str) -> Result<String, String> {
-    let range = parent.range();
-    let element = &xml[range.clone()];
-    let mut updated = xml.to_owned();
-    if element.ends_with("/>") {
-        updated.replace_range(
-            range.end - 2..range.end,
-            &format!(">{child}</{}>", parent.tag_name().name()),
-        );
-    } else {
-        let end = range.start + element.rfind("</").ok_or("missing XML closing tag")?;
-        updated.insert_str(end, child);
-    }
-    Ok(updated)
-}
-
 /// Edit just the Anki preference. Other preferences can contain secrets and
 /// should neither be serialized anew nor included in diagnostic messages.
-fn edit(xml: &str, anki: &Anki, listen_port: Option<u16>) -> Result<(String, u16), String> {
+pub(crate) fn edit(
+    xml: &str,
+    anki: &Anki,
+    listen_port: Option<u16>,
+) -> Result<(String, u16), String> {
     let doc = Document::parse(xml).map_err(|_| "GoldenDict settings are not valid XML")?;
     let root = doc.root_element();
     if !root.has_tag_name("config") {

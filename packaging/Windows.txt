@@ -1,5 +1,17 @@
 Connecting gd-arabic to GoldenDict-ng on Windows
 
+1. Add your Arabic dictionaries to GoldenDict. Wait for GoldenDict
+   to finish building the headword cache and quit it completely.
+2. Open Start > gd-arabic > Connect GoldenDict. Choose your dictionaries
+   and review the changes. You can leave Anki and global search settings
+   as they are. Existing group members stay in place.
+3. Open GoldenDict and select Arabic.
+
+The gd-arabic Command prompt in Start also accepts gd-arabic setup --dry-run
+to preview changes and gd-arabic uninstall to undo setup. Run it before
+removing the program. It keeps your dictionaries, indexes and Anki cards.
+
+Manual alternative for a shared morphology folder
 1. Add your Arabic dictionaries to a group named Arabic. Wait for GoldenDict
    to finish building the headword cache and quit it completely.
 2. Open the gd-arabic Command prompt from Start. Run
