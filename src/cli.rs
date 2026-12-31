@@ -29,8 +29,10 @@ use crate::select::{describe, text_to_show, Selected, Sentence, MAX_WORDS};
 use crate::settings::{Options, Settings};
 use crate::text::{self, TokenKind};
 
-const COMMANDS: [&str; 11] = [
+const COMMANDS: [&str; 13] = [
     "setup",
+    "setup-video",
+    "uninstall-video",
     "uninstall",
     "analyze",
     "lex",
@@ -53,9 +55,16 @@ usage: gd-arabic --word W --sentence S   the lookup: GoldenDict runs this and sh
        gd-arabic COMMAND
 
 Commands:
-  setup [--dry-run] [--yes] [--dictionary NAME]... [--anki] [--search-preferences]
+  setup [--dry-run] [--yes] [--dictionary NAME]... [--anki] [--search-preferences] [--video]
                          connect GoldenDict, build the indexes and run doctor
                          --yes accepts the selection without prompting. Anki is opt-in.
+  setup-video [--dry-run] [--yes] [--install-mpv] [--activate]
+              [--mpv FILE] [--goldendict FILE] [--mpv-config-dir DIR]
+                         set up mpvacious and an Arabic profile. Quit mpv first.
+                         --yes accepts the plugin download and Windows user PATH changes
+                         --install-mpv allows a system package install if mpv is missing
+                         --activate makes Arabic the startup profile
+  uninstall-video [--dry-run]  undo video setup, leaving the mpv player installed
   uninstall [--dry-run]  undo setup in GoldenDict, keeping your dictionaries, data and cards
   build-data --db FILE [--root-evidence FILE]
                          compile the morphology database, optionally checking roots against local dictionaries
@@ -73,7 +82,7 @@ Commands:
                          print the id that GoldenDict gives the dictionary with this main file: .mdx,
                          .ifo, .dsl, .dsl.dz or .aff; with --files print one id, made from the names
                          of exactly these files, for a dictionary in another format (but not .zim)
-  doctor                 check the whole set-up and say what is missing or out of date; it only reads
+  doctor [--video]       check the whole set-up and say what is missing or out of date; it only reads
   setup-anki [--dry-run] [--collection-only | --listen-port PORT]
                          set up the Anki deck, note type and built-in receiver (default port 8767)
                          --dry-run checks without writing, --collection-only leaves GoldenDict alone
@@ -148,6 +157,8 @@ struct Arguments {
     sentence: Option<String>,
     preferences: bool,
     yes: bool,
+    video: bool,
+    player: crate::video::Options,
     dictionaries: Vec<String>,
     anki: bool,
     // Of `setup-anki`.
@@ -191,11 +202,26 @@ impl Arguments {
                 (Action::Command("index" | "doctor" | "setup"), Long("group")) => {
                     self.options.group = Some(parser.value()?.string()?);
                 }
-                (Action::Command("setup-anki" | "setup" | "uninstall"), Long("dry-run")) => {
-                    self.dry_run = true
-                }
+                (
+                    Action::Command(
+                        "setup-anki" | "setup" | "uninstall" | "setup-video" | "uninstall-video",
+                    ),
+                    Long("dry-run"),
+                ) => self.dry_run = true,
                 (Action::Command("setup"), Long("search-preferences")) => self.preferences = true,
-                (Action::Command("setup"), Long("yes")) => self.yes = true,
+                (Action::Command("setup" | "doctor"), Long("video")) => self.video = true,
+                (Action::Command("setup-video"), Long("install-mpv")) => self.player.install = true,
+                (Action::Command("setup-video"), Long("activate")) => self.player.activate = true,
+                (Action::Command("setup-video"), Long("mpv")) => {
+                    self.player.mpv = Some(parser.value()?.into())
+                }
+                (Action::Command("setup-video"), Long("goldendict")) => {
+                    self.player.gd = Some(parser.value()?.into())
+                }
+                (Action::Command("setup-video"), Long("mpv-config-dir")) => {
+                    self.player.dir = Some(parser.value()?.into())
+                }
+                (Action::Command("setup" | "setup-video"), Long("yes")) => self.yes = true,
                 (Action::Command("setup"), Long("anki")) => self.anki = true,
                 (Action::Command("setup"), Long("dictionary")) => {
                     self.dictionaries.push(parser.value()?.string()?)
@@ -358,8 +384,29 @@ fn run_command(name: &str, arguments: Arguments) -> Result<(), (u8, String)> {
                 ))
                 .map_err(failed)?;
             }
+            if arguments.video
+                || (!arguments.dry_run
+                    && !arguments.yes
+                    && crate::video::offer().map_err(failed)?)
+            {
+                crate::video::setup(
+                    &settings,
+                    arguments.player,
+                    arguments.dry_run,
+                    arguments.yes,
+                )
+                .map_err(failed)?;
+            }
             Ok(())
         }
+        "setup-video" => crate::video::setup(
+            &settings,
+            arguments.player,
+            arguments.dry_run,
+            arguments.yes,
+        )
+        .map_err(failed),
+        "uninstall-video" => crate::video::undo(&settings, arguments.dry_run).map_err(failed),
         "uninstall" => crate::gd::setup::uninstall(&settings, arguments.dry_run).map_err(failed),
         "build-data" => {
             let db = arguments.db.ok_or(misused("--db FILE is missing"))?;
@@ -384,7 +431,11 @@ fn run_command(name: &str, arguments: Arguments) -> Result<(), (u8, String)> {
         "links" => links(&settings, arguments.out.as_deref(), arguments.report).map_err(failed),
         "dict-id" if arguments.files.is_empty() => Err(misused("FILE is missing")),
         "dict-id" => dict_id(&arguments.files, arguments.are_one_dictionary).map_err(failed),
-        "doctor" => doctor(&settings).map_err(failed),
+        "doctor" => {
+            let result = doctor(&settings);
+            crate::video::doctor(&settings, arguments.video).map_err(failed)?;
+            result.map_err(failed)
+        }
         "setup-anki" => {
             if arguments.collection_only && arguments.listen_port.is_some() {
                 return Err(misused(

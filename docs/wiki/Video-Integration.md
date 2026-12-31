@@ -25,10 +25,33 @@ Then press <kbd>m</kbd> in the mpvacious menu to add the speaker’s voice and a
 
 1. [Set up gd-arabic](https://github.com/mandjelic/gd-arabic#set-up) and select the **Arabic** group in GoldenDict.
    Run `goldendict "ذهب الطلاب إلى المكتبة"` in a terminal. Check that you can click **الطلاب** to look up **طالِب**.
-2. [Install mpv](https://mpv.io/installation/), then [install mpvacious](https://github.com/Ajatt-Tools/mpvacious#installation). Open a video with Arabic **text subtitles** in mpv.
+2. Quit mpv. Run `gd-arabic setup-video` or choose **Start → gd-arabic → Set up video** on Windows.
+   Review the proposed changes, then open a video with Arabic **text subtitles** in mpv.
    Press <kbd>a</kbd> to check that the add-on’s menu opens.
 3. For cards, [set up Anki](https://github.com/mandjelic/gd-arabic#anki) and leave it open.
-   For lookups alone, skip to [the video profile](#the-video-profile).
+   For lookups alone, skip to [your first lookup](#try-your-first-lookup).
+
+### Guided setup
+
+Preview with `gd-arabic setup-video --dry-run`. The guided setup targets mpv 0.41 or later.
+On Windows it can install mpv through WinGet and add missing mpv and GoldenDict folders
+to the current user's PATH. For portable copies, specify `--mpv "D:\Tools\mpv\mpv.exe"`
+and `--goldendict "D:\Tools\GoldenDict\GoldenDict.exe"`. Reopen your terminal afterward.
+Use `--mpv-config-dir DIR` for a custom config directory.
+
+A fresh setup starts with Arabic. Existing users can press **a** then **p** to cycle profiles
+or run `gd-arabic setup-video --activate` to start with Arabic. Setup keeps existing
+`subs2srs.conf` and `gd-arabic.conf` files. New Arabic profiles use your configured Anki
+deck, note type, sentence field and AnkiConnect port.
+
+For unattended setup, `gd-arabic setup --yes` skips video unless you add `--video`.
+`gd-arabic setup-video --yes` accepts the plugin download and user PATH changes.
+Add `--install-mpv` to allow a missing player to be installed. The package manager
+may still ask for confirmation or administrator access.
+
+Run `gd-arabic doctor --video` to check the installation. To undo video changes separately
+from GoldenDict, preview `gd-arabic uninstall-video --dry-run` and then run
+`gd-arabic uninstall-video`. This leaves mpv installed and stops if managed files changed.
 
 ## Check the note type
 
@@ -45,6 +68,9 @@ Empty fields stay hidden. The front still shows the sentence with the word highl
 If either video field is missing or your template doesn’t show it, see [Upgrading an older note type](#upgrading-an-older-note-type).
 
 ## The video profile
+
+Skip this manual alternative if guided setup succeeded.
+[Install mpv](https://mpv.io/installation/) and [mpvacious](https://github.com/Ajatt-Tools/mpvacious#installation).
 
 On Linux, create `~/.config/mpv/script-opts/gd-arabic.conf` with the following contents.
 Keep your existing `subs2srs.conf` as the base profile.
