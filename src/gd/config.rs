@@ -206,7 +206,7 @@ impl Hunspell {
 
 impl AnkiConnect {
     /// `element` is `<ankiConnectServer>`.
-    fn of(element: Node) -> AnkiConnect {
+    pub(crate) fn of(element: Node) -> AnkiConnect {
         let field = |name| child(element, name).map(text).unwrap_or_default();
         AnkiConnect {
             enabled: attribute(element, "enabled") == "1",

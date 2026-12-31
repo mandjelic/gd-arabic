@@ -8,6 +8,14 @@
 //! sentence is not searched for the word. `describe` says which word it is, as it does for the page, and
 //! the card adds the word class and short meaning from that reading.
 
+mod collection;
+mod http;
+mod receiver;
+mod setup;
+
+pub(crate) use receiver::{serve, start};
+pub(crate) use setup::{receiver_port, setup};
+
 use std::collections::HashMap;
 
 use serde::Deserialize;

@@ -29,7 +29,7 @@ use crate::select::{describe, text_to_show, Selected, Sentence, MAX_WORDS};
 use crate::settings::{Options, Settings};
 use crate::text::{self, TokenKind};
 
-const COMMANDS: [&str; 8] = [
+const COMMANDS: [&str; 9] = [
     "analyze",
     "lex",
     "build-data",
@@ -38,6 +38,7 @@ const COMMANDS: [&str; 8] = [
     "dict-id",
     "doctor",
     "anki-rewrite",
+    "setup-anki",
 ];
 
 const USAGE: &str =
@@ -67,6 +68,9 @@ Commands:
                          .ifo, .dsl, .dsl.dz or .aff; with --files print one id, made from the names
                          of exactly these files, for a dictionary in another format (but not .zim)
   doctor                 check the whole set-up and say what is missing or out of date; it only reads
+  setup-anki [--dry-run] [--collection-only | --listen-port PORT]
+                         set up the Anki deck, note type and built-in receiver (default port 8767)
+                         --dry-run checks without writing, --collection-only leaves GoldenDict alone
   anki-rewrite           read an AnkiConnect addNote request on stdin, write the request for the
                          Arabic card to stdout; status 3 and no output: it is not about an Arabic word
 
@@ -79,7 +83,7 @@ Options of the lookup and of every command:
 
 Options of index and doctor:
   --group NAME           GoldenDict group with the Arabic dictionaries (default: Arabic)
-  --gd-config FILE       settings file of GoldenDict, also for anki-rewrite
+  --gd-config FILE       settings file of GoldenDict, also for setup-anki and anki-rewrite
                          (default: $XDG_CONFIG_HOME/goldendict/config, else
                          ~/.config/goldendict/config)
   --gd-index-dir DIR     folder of GoldenDict's index files
@@ -136,6 +140,10 @@ struct Arguments {
     word: Option<String>,
     // Of the lookup.
     sentence: Option<String>,
+    // Of `setup-anki`.
+    dry_run: bool,
+    collection_only: bool,
+    listen_port: Option<u16>,
     // Of `build-data`.
     db: Option<PathBuf>,
     root_evidence: Option<PathBuf>,
@@ -173,7 +181,17 @@ impl Arguments {
                 (Action::Command("index" | "doctor"), Long("group")) => {
                     self.options.group = Some(parser.value()?.string()?);
                 }
-                (Action::Command("index" | "doctor" | "anki-rewrite"), Long("gd-config")) => {
+                (Action::Command("setup-anki"), Long("dry-run")) => self.dry_run = true,
+                (Action::Command("setup-anki"), Long("collection-only")) => {
+                    self.collection_only = true
+                }
+                (Action::Command("setup-anki"), Long("listen-port")) => {
+                    self.listen_port = Some(parser.value()?.parse()?);
+                }
+                (
+                    Action::Command("index" | "doctor" | "anki-rewrite" | "setup-anki"),
+                    Long("gd-config"),
+                ) => {
                     self.options.gd_config = Some(parser.value()?.into());
                 }
                 (Action::Command("index" | "doctor"), Long("gd-index-dir")) => {
@@ -226,6 +244,13 @@ impl Arguments {
 
 /// Runs the program with the arguments that it was started with.
 pub fn run() -> ExitCode {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--anki-receiver")) {
+        return if anki::serve().is_ok() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     let mut arguments = Arguments::default();
     let read = arguments
         .read(lexopt::Parser::from_env())
@@ -319,6 +344,21 @@ fn run_command(name: &str, arguments: Arguments) -> Result<(), (u8, String)> {
         "dict-id" if arguments.files.is_empty() => Err(misused("FILE is missing")),
         "dict-id" => dict_id(&arguments.files, arguments.are_one_dictionary).map_err(failed),
         "doctor" => doctor(&settings).map_err(failed),
+        "setup-anki" => {
+            if arguments.collection_only && arguments.listen_port.is_some() {
+                return Err(misused(
+                    "--collection-only and --listen-port cannot be used together",
+                ));
+            }
+            let report = anki::setup(
+                &settings,
+                arguments.dry_run,
+                arguments.collection_only,
+                arguments.listen_port,
+            )
+            .map_err(failed)?;
+            print(&report).map_err(failed)
+        }
         "analyze" => {
             let Arguments {
                 format,
@@ -735,11 +775,19 @@ fn lookup(arguments: Arguments) -> Result<String, String> {
     if !text::has_arabic(sentence) {
         return Ok(String::new());
     }
-    let data_dir = Settings::load(arguments.options)?.data_dir;
+    let settings = Settings::load(arguments.options)?;
+    let data_dir = &settings.data_dir;
     let morph = Morph::open(&data_dir.join(morph::FILE_NAME))?;
     let headwords = Headwords::open(&data_dir.join(headwords::FILE_NAME))?;
     let sentence = Sentence::new(&morph, &headwords, sentence, MAX_WORDS);
-    Ok(render::page(&sentence, &word))
+    let mut page = render::page(&sentence, &word);
+    if let Err(message) = anki::start(&settings) {
+        page.push_str(&format!(
+            "<div class=\"gda-error\">gd-arabic Anki: {}</div>\n",
+            text::html_escape(&message)
+        ));
+    }
+    Ok(page)
 }
 
 /// Runs the lookup and makes a short message for the page out of an error or a panic. The exit
@@ -768,7 +816,9 @@ fn anki_rewrite(options: Options) -> Result<bool, String> {
 
 /// Makes an error out of a panic. This is for what reads the indexes without a test of the whole file,
 /// because it has no time for one.
-fn catch_panic<T>(run: impl FnOnce() -> Result<T, String> + UnwindSafe) -> Result<T, String> {
+pub(crate) fn catch_panic<T>(
+    run: impl FnOnce() -> Result<T, String> + UnwindSafe,
+) -> Result<T, String> {
     panic::catch_unwind(run).unwrap_or_else(|cause| {
         Err(match panic_text(&*cause) {
             // A `headwords.idx` that turns out to be damaged while it is read is no mistake of the

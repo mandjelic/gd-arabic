@@ -25,7 +25,7 @@ use gd_arabic::render::MARKER;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
-const COMMANDS: [&str; 8] = [
+const COMMANDS: [&str; 9] = [
     "analyze",
     "lex",
     "build-data",
@@ -34,6 +34,7 @@ const COMMANDS: [&str; 8] = [
     "dict-id",
     "doctor",
     "anki-rewrite",
+    "setup-anki",
 ];
 
 fn run(args: &[&str]) -> Assert {

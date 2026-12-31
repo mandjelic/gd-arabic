@@ -57,8 +57,9 @@ pub struct Anki {
     pub audio: String,
     pub allow_duplicate: bool,
     pub tags: Vec<String>,
-    /// The file of the program that stands between GoldenDict and AnkiConnect. Only `doctor` looks
-    /// at it, and only when a file is named here.
+    /// The built-in receiver talks only to AnkiConnect on this computer.
+    pub connect_port: u16,
+    /// If set, leave exports to this external router. Only `doctor` reads the file.
     pub router_file: String,
 }
 
@@ -76,6 +77,7 @@ impl Default for Anki {
             audio: "Audio".to_string(),
             allow_duplicate: true,
             tags: vec!["gd-arabic".to_string()],
+            connect_port: 8765,
             router_file: String::new(),
         }
     }
@@ -229,6 +231,7 @@ mod tests {
                     audio: "Audio".to_string(),
                     allow_duplicate: true,
                     tags: vec!["gd-arabic".to_string()],
+                    connect_port: 8765,
                     router_file: String::new(),
                 },
             }

@@ -134,7 +134,18 @@ pub fn examine(
         ))),
     }
     lines.extend(running_goldendict(&settings.data_dir, running_since));
-    lines.push(router(&settings.anki.router_file));
+    let receiver = config
+        .as_ref()
+        .ok()
+        .map(|cfg| crate::anki::receiver_port(&settings.anki, &cfg.anki));
+    lines.push(match receiver {
+        Some(Ok(Some(port))) => Level::Ok.line(format!(
+            "built-in Anki receiver on 127.0.0.1:{port}, AnkiConnect on 127.0.0.1:{}",
+            settings.anki.connect_port
+        )),
+        Some(Err(error)) => Level::Warn.line(error),
+        _ => router(&settings.anki.router_file),
+    });
     let facts = facts(settings, morph.ok(), headwords.ok(), config.ok());
     lines.extend(facts.into_iter().map(|fact| Level::Info.line(fact)));
     lines
@@ -491,7 +502,7 @@ pub fn goldendict_start(processes: &Path) -> Option<SystemTime> {
             let stat = fs::read_to_string(process.path().join("stat")).ok()?;
             // `4711 (goldendict) S 1 …`: the third value stands behind the last bracket.
             let (name, values) = stat.rsplit_once(") ")?;
-            if name.split_once(" (")?.1 != "goldendict" {
+            if !matches!(name.split_once(" (")?.1, "goldendict" | "goldendict-ng") {
                 return None;
             }
             values.split(' ').nth(22 - 3)?.parse().ok()
