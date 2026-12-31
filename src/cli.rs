@@ -872,9 +872,7 @@ fn lookup(arguments: Arguments) -> Result<String, String> {
     let morph = Morph::open(&data_dir.join(morph::FILE_NAME))?;
     let headwords = Headwords::open(&data_dir.join(headwords::FILE_NAME))?;
     let sentence = Sentence::new(&morph, &headwords, sentence, MAX_WORDS);
-    #[cfg_attr(windows, allow(unused_mut))]
     let mut page = render::page(&sentence, &word);
-    #[cfg(target_os = "linux")]
     if let Err(message) = anki::start(&settings) {
         page.push_str(&format!(
             "<div class=\"gda-error\">gd-arabic Anki: {}</div>\n",

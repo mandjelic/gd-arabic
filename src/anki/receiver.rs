@@ -19,6 +19,22 @@ const PING: &str = "gd-arabic-ping";
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{serve, start};
 
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub(crate) use windows::{serve, start};
+
+/// A dictionary lookup must still work without a readable GoldenDict profile.
+fn lookup_port(settings: &Settings) -> Result<Option<u16>, String> {
+    if !settings.anki.router_file.is_empty() {
+        return Ok(None);
+    }
+    let Ok(config) = Config::read(&settings.gd_config) else {
+        return Ok(None);
+    };
+    setup::receiver_port(&settings.anki, &config.anki)
+}
+
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
@@ -43,13 +59,7 @@ mod linux {
         let Some(parent) = getppid().filter(|&pid| is_goldendict(pid)) else {
             return Ok(());
         };
-        if !settings.anki.router_file.is_empty() {
-            return Ok(());
-        }
-        let Ok(config) = Config::read(&settings.gd_config) else {
-            return Ok(());
-        };
-        let Some(port) = setup::receiver_port(&settings.anki, &config.anki)? else {
+        let Some(port) = lookup_port(settings)? else {
             return Ok(());
         };
         let address = http::address(port);
@@ -126,7 +136,9 @@ mod linux {
                 Ok(_) => {}
             }
             match listener.accept() {
-                Ok((stream, _)) => handle(stream, &settings, port, pid.as_raw_nonzero().get()),
+                Ok((stream, _)) => {
+                    handle(stream, &settings, port, pid.as_raw_nonzero().get() as u32)
+                }
                 Err(error) if error.kind() == ErrorKind::Interrupted => continue,
                 Err(error) => return Err(error.to_string()),
             }
@@ -135,28 +147,7 @@ mod linux {
     }
 }
 
-// Windows has no pidfd or inherited Unix listener. Keep the receiver in
-// the foreground so the user can stop it by closing the console.
-#[cfg(windows)]
-pub(crate) fn serve() -> Result<(), String> {
-    let settings = Settings::load(Default::default())?;
-    let config = Config::read(&settings.gd_config)?;
-    let port = setup::receiver_port(&settings.anki, &config.anki)?
-        .ok_or("Run gd-arabic setup-anki first.")?;
-    let listener = TcpListener::bind(http::address(port)).map_err(|e| e.to_string())?;
-    eprintln!("Anki receiver listening on 127.0.0.1:{port}. Close this window to stop.");
-    for stream in listener.incoming() {
-        handle(
-            stream.map_err(|e| e.to_string())?,
-            &settings,
-            port,
-            std::process::id() as i32,
-        );
-    }
-    Ok(())
-}
-
-fn handle(mut stream: TcpStream, settings: &Settings, port: u16, pid: i32) {
+fn handle(mut stream: TcpStream, settings: &Settings, port: u16, pid: u32) {
     let result = http::receive(&mut stream, port).and_then(|request| {
         if request["action"] == PING {
             return Ok(json!({"goldendict":pid}));

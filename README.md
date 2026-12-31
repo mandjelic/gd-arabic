@@ -32,7 +32,8 @@ Anki is optional. Choose a package from [GitHub Releases](https://github.com/man
 | Nix on Linux | [Use the flake](#nix) | Install the package and run `gd-arabic-setup`. |
 
 The installers download and verify the [Arabic database](#data-and-licences) and build the offline index.
-They leave your GoldenDict and Anki settings alone. Quit GoldenDict before upgrading. Existing databases
+They leave your GoldenDict and Anki settings alone. Quit GoldenDict before upgrading. On Windows,
+close any manually opened Anki receiver window too. Existing databases
 and local `src/roots.tsv` files are reused. After upgrading, run `gd-arabic links && gd-arabic doctor`.
 
 **Linux** — Use `uname -m` to identify your CPU. The archive includes a compiled program. You need Bash,
@@ -490,8 +491,7 @@ templates are built into `gd-arabic`. You need no separate router, service, Pyth
    gd-arabic setup-anki
    ```
 
-4. On Windows, open **Start → gd-arabic → Anki receiver** and keep the window open.
-   Reopen GoldenDict and choose the **Arabic** group. Look up `ذهب الطلاب إلى المكتبة`, click `الطلاب`,
+4. Reopen GoldenDict and choose the **Arabic** group. Look up `ذهب الطلاب إلى المكتبة`, click `الطلاب`,
    then click **(+)** beside the dictionary entry you want. Open **Arabic Mining** in Anki to check your first card.
 
 The command creates the **Arabic Sentence** note type and **Arabic Mining** deck if needed. It checks an existing
@@ -527,11 +527,16 @@ when the dictionary puts the Arabic headword first.
 
 ### How the receiver works
 
-On Linux, the first Arabic lookup starts a local copy of `gd-arabic` for GoldenDict's **(+)** button. It stops when
-GoldenDict quits. On Windows, open the Anki receiver shortcut for each session and close its window
-when finished. On both systems the receiver accepts Arabic cards and GoldenDict's Anki search on `127.0.0.1:8767`. It talks to
+On Windows and Linux, your first Arabic lookup in GoldenDict starts the receiver in the background.
+It stops when you quit GoldenDict. Keep Anki open when you click **(+)**. If you already set up Anki on
+Windows, you can keep your settings and skip the receiver shortcut after upgrading.
+
+The receiver accepts Arabic cards and GoldenDict's Anki search on `127.0.0.1:8767`. It talks to
 AnkiConnect on `127.0.0.1:8765` with AnkiConnect's default settings. It checks the open profile on each
 export, so make sure the right profile is active. It does not queue or retry failed sends.
+
+If automatic startup fails on Windows, open **Start → gd-arabic → Anki receiver** and leave that
+window open while saving cards. Close it before rerunning setup so the port is available.
 
 If an export fails, check that Anki is open, run `gd-arabic doctor` to check the local configuration, and
 run `gd-arabic setup-anki --dry-run` with GoldenDict closed to check AnkiConnect. If port 8767 is taken,
@@ -588,7 +593,7 @@ bash tests/install.sh
 ```
 
 The install test downloads the real database into a temporary home and repeats the install offline.
-To prepare a release, push a tag matching the Cargo version (for example, `v0.2.0`).
+To prepare a release, push a tag matching the Cargo version (for example, `v0.2.1`).
 After all jobs pass, review the draft in GitHub Releases and publish it.
 
 ## Data and licences

@@ -73,6 +73,8 @@ jobs:
           if ($LASTEXITCODE -or !($result -match 'طالب')) { throw "Analysis failed" }
           python tests/setup.py $exe "$env:LOCALAPPDATA\gd-arabic\morph.idx"
           if ($LASTEXITCODE) { throw "GoldenDict setup failed" }
+          python -X utf8 tests/receiver_windows.py $exe "$env:LOCALAPPDATA\gd-arabic\morph.idx"
+          if ($LASTEXITCODE) { throw "Anki receiver test failed" }
           ./tests/video-windows.ps1 -Exe $exe
           Copy-Item $exe dist/gd-arabic-windows-x86_64.exe
           Get-ChildItem dist/*.exe | ForEach-Object {
