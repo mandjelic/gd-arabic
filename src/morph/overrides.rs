@@ -47,6 +47,21 @@ pub const ROOT_OVERRIDES: &[(&str, &str, &str)] = &[
     ("جَثا", "verb", "جثو"),
     ("ضَفا", "verb", "ضفو"),
     ("ذَرا", "verb", "ذرو"),
+    // Here the database takes a doubled letter for a weak one, or counts a letter that does not belong to
+    // the root. Buckwalter's dictionary and the Dictionary of Contemporary Arabic both have these roots.
+    ("حارّ", "noun", "حرر"),
+    ("حادّ", "noun", "حدد"),
+    ("أَمَرّ", "noun", "مرر"),
+    ("أَحَدّ", "noun", "حدد"),
+    ("أَجَلّ", "noun", "جلل"),
+    ("مَصْرِف", "noun", "صرف"),
+    ("مَحار", "noun", "حور"),
+    ("تُراث", "noun", "ورث"),
+    ("اِسْتَماح", "verb", "ميح"),
+    // Accusative adverbs with the roots of طَوِيل, يَمِين and تَقْرِيب.
+    ("طَوِيلاً", "adv", "طول"),
+    ("يَمِيناً", "adv", "يمن"),
+    ("تَقْرِيباً", "adv", "قرب"),
 ];
 
 const SHADDA: char = '\u{0651}';

@@ -311,6 +311,24 @@ An isolated test instance with its own settings and no access to the desktop set
 
 ### Later changes
 
+This version corrects several roots and requires version 4 of `morph.idx`. If you are upgrading from an
+older index, quit GoldenDict and install the new program as in step 1. Reuse the database from step 2.
+If you used local root evidence, make sure `roots.tsv` is alongside `morphology.db` first. You can
+regenerate it from the same dictionaries with the script in step 2.
+
+```sh
+src="$HOME/.local/share/gd-arabic/src"
+if [ -f "$src/roots.tsv" ]; then
+    gd-arabic build-data --db "$src/morphology.db" --root-evidence "$src/roots.tsv"
+else
+    gd-arabic build-data --db "$src/morphology.db"
+fi &&
+gd-arabic links &&
+gd-arabic doctor
+```
+
+Reopen GoldenDict after the link table is ready. You can keep your headword lists, Anki settings and cards.
+
 When you add or remove a dictionary later, let GoldenDict write its headword lists again (step 3). Then run
 `gd-arabic index && gd-arabic links` and restart GoldenDict. A running GoldenDict uses the old link table until you
 restart it or press F5 ("Rescan files"). `gd-arabic doctor` tells you when any of this is due.
@@ -386,8 +404,9 @@ changed since setup.
 - The front shows the original sentence with the clicked word highlighted, for example ذهب **الطلاب** إلى المكتبة.
   For a single-word lookup it shows the word.
 - The back adds the dictionary form (`طالِب`), a short gloss, the root (`طلب`) when known, the word class,
-  the parts of the word and the dictionary text. The gloss comes from the morphology database and stays off the
-  GoldenDict panel. An embedded recording plays from the **Audio** field. The receiver skips remote audio links.
+  the parts of the word and the dictionary text. The gloss stays off the GoldenDict panel. It comes from the
+  morphology database, with “server” added for the plural `خوادم`. An embedded recording plays from the
+  **Audio** field. The receiver skips remote audio links.
 - The dictionary's **(+)** sends the preferred entries even if **Other meanings** is open. To save a particular
   passage, select it and press **Ctrl+Shift+N**. The **(+)** on the gd-arabic panel saves the reading without a
   dictionary definition.
@@ -439,7 +458,10 @@ and `GDA Arabic` font faces under **Arabic Sentence → Cards → Styling** and 
 
 ## Testing
 
-Run `cargo test --locked` for the Rust suite. The [sandbox instructions](tests/sandbox/README.md)
+Run `cargo test --locked` for the Rust suite. Tests with real Arabic data use `~/.local/share/gd-arabic`
+by default. Set `GD_ARABIC_TEST_DATA` to a separate data folder if your installed index is from an
+older version. Use `GD_ARABIC_TEST_DATA= cargo test --locked` to run with the built-in fixtures alone.
+The [sandbox instructions](tests/sandbox/README.md)
 cover both the fresh Anki profile and an existing multilingual router. They exercise GoldenDict's real **(+)**
 button without contacting your desktop collection.
 

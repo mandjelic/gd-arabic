@@ -61,8 +61,11 @@ is emptied first.**
 G1 checks that the panel requests Noto Naskh Arabic. G4 checks that a root dictionary stays visible and that
 a secondary root article in a word dictionary is still readable under **Other meanings**. G6 compares a direct
 lookup of `علم` with a sentence containing `عِلْم`, then selects the alternative `عَلَم` and checks the Anki export.
-It also distinguishes `أب` from `أبّ` and checks the click on `بِسْمِ`. Two MDX keys for one article should
-give one copy on the card. A different definition with the same reading should remain visible.
+It also distinguishes `أب` from `أبّ` and checks the click on `بِسْمِ`. For `المائة`, the panel and the card
+should show `ال + مائة` while the dictionary lookup uses `مئة`. Two MDX keys for one article should
+give one copy on the card. A different definition with the same reading should remain visible. All the numbered
+senses of the verb `رَجَع` have to stay visible, and so do the prepositions `بَيْنَ` and `عِنْد`, which the morphology
+database calls nouns.
 
 ## What you see
 

@@ -299,6 +299,15 @@ def g6(gate, row):
     main = gate.text_of("GATE-W2")
     row.check("ART[W2:أب]" in main and "ART[W2:أبّ]" not in main, "a final shadda changes the headword")
 
+    gate.gd.lookup("بلغت النسبة عشرة في المائة", "Arabic")
+    gate.gd.follow(gate.word_link(5))
+    row.check("ال + مائة" in gate.line()["lines"][0], "the breakdown lost the spelling of مائة")
+    _, notes, _ = gate.send(row, "hundred", gate.plus("GATE-W1"))
+    fields = notes[0]["params"]["note"]["fields"]
+    row.equal("dictionary form of مائة", fields["Word"], "مِئَة")
+    row.equal("highlighted مائة", fields["Sentence"], "بلغت النسبة عشرة في <b>المائة</b>")
+    row.check("ال + مائة" in fields["Info"], "the card lost the spelling of مائة")
+
     sentence = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
     gate.gd.lookup(sentence, "Arabic")
     gate.gd.follow(gate.word_link(1))
@@ -315,6 +324,20 @@ def g6(gate, row):
             row.equal(f"exported {label}", fields["Definition"].count(label), count)
         body = one(f"#gd-{gate.ids['GATE-W3']}")
         row.check(gate.gd.js(f"{body}.textContent.includes('other-reading')"), "alternate reading was lost")
+
+        for sentence, number, word, kept, folded in [
+            ("رجع الطالب إلى البيت", 1, "رَجَع",
+             ["verb-with-two-forms", "verb-with-vowel", "verb-without-vowel"], ["noun-like-the-verb"]),
+            # The morphology database calls these two prepositions nouns.
+            ("جلس الطالب بين الكتب", 3, "بَيْنَ", ["rare-noun", "preposition"], ["verb-like-the-noun"]),
+            ("وقف الطالب عند الباب", 3, "عِنْد", ["rare-noun", "preposition"], ["verb-like-the-noun"]),
+        ]:
+            gate.gd.lookup(sentence, "Arabic")
+            gate.gd.follow(gate.word_link(number))
+            row.equal(f"word of {sentence}", gate.line()["word"], word)
+            shown, whole = gate.text_of("GATE-W3"), gate.gd.js(f"{body}.textContent")
+            row.equal(f"entries of {word}", [meaning for meaning in kept + folded if meaning in shown], kept)
+            row.equal(f"entries of {word} with the fold", [m for m in kept + folded if m in whole], kept + folded)
 
 
 def g7(gate, row):

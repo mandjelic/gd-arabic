@@ -287,6 +287,11 @@ fn merged<'a>(form: &str, lexemes: &[LexemeReading<'a>]) -> Vec<Reading> {
 fn reading(form: &str, lexemes: &[&LexemeReading]) -> Reading {
     let first = lexemes[0];
     let mut glosses: Vec<&str> = Vec::new();
+    // The added plural خوادم is also used for computer servers. CALIMA's
+    // gloss for the other plural خُدّام covers only people.
+    if first.lexfull == "خادِم_1" && first.d3tok.contains("خَوادِم") {
+        glosses.push("server");
+    }
     for lexeme in lexemes {
         if !glosses.contains(&lexeme.lexgloss) {
             glosses.push(lexeme.lexgloss);
@@ -327,6 +332,12 @@ fn parts(form: &str, lexeme: &LexemeReading) -> Vec<String> {
     // The database marks an alef that is not spoken after another word; an ordinary text does not.
     if !form.contains('ٱ') {
         parts = parts.iter().map(|part| plain_alef(part)).collect();
+    }
+    // CALIMA spells the stem of مائة as ماءة in the tokenisation. Keep the
+    // hamza seat in the sentence, including in مائتان and مائتين.
+    if lexeme.lemma == "مِئَة" && dediac(form).contains("مائ") {
+        let word = &mut parts[lexeme.d3tok.matches("+_").count()];
+        *word = word.replacen("ماء", "مائ", 1);
     }
     let alef = lexeme.alef_at.and_then(|at| dediac(form).chars().nth(at));
     if let Some(alef) = alef {
@@ -886,6 +897,26 @@ mod tests {
             };
             assert_eq!(reading.lexemes, lexemes);
             assert_eq!((&*reading.seg, reading.rescued), (seg, rescued));
+        }
+    }
+
+    #[test]
+    fn the_parts_of_hundred_keep_the_spelling_of_the_sentence() {
+        for (form, lex, d3tok, expected) in [
+            ("المائة", "مِئَة", "ال+_ماءَة", "ال + مائة"),
+            ("وَبِالْمِائَةِ", "مِئَة", "وَ+_بِ+_ال+_ماءَةِ", "و + ب + ال + مائة"),
+            ("المائتان", "مِئَة", "ال+_ماءَتانِ", "ال + مائتان"),
+            ("ومائته", "مِئَة", "وَ+_ماءَةِ_+هُ", "و + مائة + ه"),
+            ("بالمئة", "مِئَة", "بِ+_ال+_مِئَة", "ب + ال + مئة"),
+            ("بالماء", "ماء", "بِ+_ال+_ماء", "ب + ال + ماء"),
+        ] {
+            let features = format!("diac:{form} d3tok:{d3tok} lex:{lex}_1 pos:noun");
+            let candidate =
+                Candidate::new(Analysis::from_features(&features), &letters(form), None);
+            let lexemes = order::rank(form, vec![candidate], &TABLES);
+            let result = merged(form, &lexemes);
+            assert_eq!(result[0].seg, expected, "{form}");
+            assert_eq!(result[0].lemma, lex);
         }
     }
 

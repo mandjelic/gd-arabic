@@ -42,6 +42,28 @@ fn the_tables_of_the_order_fit_the_database() {
 }
 
 #[test]
+fn the_plural_khawadim_keeps_its_affixes_and_looks_up_khadim() {
+    let Some(morph) = real_morph() else { return };
+    for (word, parts) in [
+        ("خوادم", "خوادم"),
+        ("الخَوَادِمِ", "ال + خوادم"),
+        ("وبخوادمنا", "و + ب + خوادم + نا"),
+        ("خُدّام", "خدام"),
+    ] {
+        let analysis = analyze_token(&morph, word);
+        let first = analysis.readings.first().expect(word);
+        assert_eq!((&*first.lemma, &*first.rootinfo), ("خادِم", "خدم"), "{word}");
+        assert_eq!(first.seg, parts, "{word}");
+        assert_eq!(
+            first.gloss.contains("server"),
+            parts.contains("خوادم"),
+            "{word}"
+        );
+        assert!(first.gloss.contains("servant"), "{word}");
+    }
+}
+
+#[test]
 fn the_expected_readings_come_first() {
     let Some(morph) = real_morph() else { return };
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/order");

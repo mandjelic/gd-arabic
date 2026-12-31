@@ -38,6 +38,13 @@ const NOTHING_KNOWN: &str =
 /// object in a text. The second one is in front of the text after "Select all".
 const UNSEEN: [char; 2] = ['\u{2063}', '\u{FFFC}'];
 
+/// Has no glyph. A line that begins with it runs from left to right.
+const LEFT_TO_RIGHT_MARK: char = '\u{200E}';
+
+/// An English line has at least one Latin letter for this many Arabic ones. A line with fewer is an Arabic
+/// one in which a Latin word stands, such as `(DNA)`.
+const ARABIC_FOR_ONE_LATIN: usize = 10;
+
 /// The fields of the note that GoldenDict wants to add.
 struct Sent<'a> {
     /// The looked-up word.
@@ -146,7 +153,7 @@ fn card(settings: &Settings, sent: &Sent) -> Result<Map<String, Value>, String> 
     let anki = &settings.anki;
     let gloss = html_escape(gloss);
     let definition = if is_definition {
-        text.to_string()
+        with_directions(text)
     } else if anki.gloss.is_empty() {
         gloss.clone()
     } else {
@@ -184,6 +191,45 @@ fn trimmed(text: &str) -> &str {
         text = rest.trim();
     }
     text
+}
+
+/// The text with a left-to-right mark in front of each English line that begins with an Arabic word.
+///
+/// GoldenDict sends the text of an entry without the direction that it has on the page. On the card every
+/// line takes the direction of its first letter, and in Lane's and Salmoné's lexicon this is a letter of
+/// the Arabic headword. Without the mark the English words behind it would run from right to left.
+fn with_directions(text: &str) -> String {
+    let mut marked = String::with_capacity(text.len());
+    for (i, line) in text.split("<br>").enumerate() {
+        if i > 0 {
+            marked.push_str("<br>");
+        }
+        if is_english_behind_arabic(line) {
+            marked.push(LEFT_TO_RIGHT_MARK);
+        }
+        marked.push_str(line);
+    }
+    marked
+}
+
+fn is_english_behind_arabic(line: &str) -> bool {
+    if line.trim_start().starts_with(LEFT_TO_RIGHT_MARK) {
+        return false;
+    }
+    let is_letter = |c: &char| c.is_ascii_alphabetic() || text::is_arabic_letter(*c);
+    let mut letters = line.chars().filter(is_letter);
+    if !letters.next().is_some_and(text::is_arabic_letter) {
+        return false;
+    }
+    let (mut arabic, mut latin) = (1, 0);
+    for letter in letters {
+        if letter.is_ascii() {
+            latin += 1;
+        } else {
+            arabic += 1;
+        }
+    }
+    latin * ARABIC_FOR_ONE_LATIN >= arabic
 }
 
 /// Whether a text is a part of the block that this program has printed, such as the sentence or root.

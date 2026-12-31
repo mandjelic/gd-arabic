@@ -92,6 +92,9 @@ pub fn build_with_evidence(
         }
     }
     let overridden_lexemes = correct_roots(&mut lexemes, root_overrides);
+    // An extra plural shares the gloss and root of its lexeme. It must not
+    // cast another vote when the compiler chooses them.
+    add_khawadim(&mut database.stems);
     let (file, [prefix_keys, suffix_keys, stem_keys]) =
         compile(&database, &lexemes).map_err(|error| format!("{}: {error}", db.display()))?;
     replace_file(index, &file)
@@ -134,6 +137,7 @@ pub fn build_with_evidence(
 
 /// A prefix, a suffix or a stem: one line of the database with the features that are used. The
 /// value of a feature that the line does not have is empty.
+#[derive(Clone)]
 struct Entry<'a> {
     /// The match key: the spelling that is looked up.
     key: &'a str,
@@ -144,6 +148,31 @@ struct Entry<'a> {
     // Only for a stem. `lexfull` is the `lex` as the line has it; the one in `big` has no ending.
     lexfull: &'a str,
     pattern: &'a str,
+}
+
+/// CALIMA lists خُدّام as a plural of خادِم but omits خَوادِم. The latter
+/// inflects like جَوانِب. Add the stem so ordinary affix and vowel checks
+/// also apply to forms such as بالخوادم and خوادمنا.
+fn add_khawadim(stems: &mut Vec<Entry<'_>>) {
+    if stems.iter().any(|s| s.key == "خوادم") || !stems.iter().any(|s| s.cat == "Ndip") {
+        return;
+    }
+    let Some(mut plural) = stems
+        .iter()
+        .find(|s| {
+            s.key == "خدام" && s.lexfull == "خادِم_1" && s.pos() == "noun" && s.small[S_NUM] == "p"
+        })
+        .cloned()
+    else {
+        return;
+    };
+    plural.key = "خوادم";
+    plural.cat = "Ndip";
+    plural.big[B_DIAC] = "خَوادِم";
+    plural.big[B_D3TOK] = "خَوادِم";
+    plural.big[B_BW] = "خَوادِم/NOUN";
+    plural.pattern = "1َوا2ِ3";
+    stems.push(plural);
 }
 
 impl<'a> Entry<'a> {
