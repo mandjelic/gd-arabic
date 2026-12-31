@@ -11,6 +11,14 @@ The gd-arabic Command prompt in Start also accepts gd-arabic setup --dry-run
 to preview changes and gd-arabic uninstall to undo setup. Run it before
 removing the program. It keeps your dictionaries, indexes and Anki cards.
 
+Optional video lookups
+Quit mpv and open Start > gd-arabic > Set up video. Review the proposed
+download and user PATH changes. If needed, WinGet can install mpv and
+Windows may ask for administrator approval. Restart mpv and open a new
+terminal after changing PATH. Press a then p to switch language profiles.
+Run gd-arabic uninstall-video before uninstalling if you want to undo
+video setup. This keeps the mpv player.
+
 Manual alternative for a shared morphology folder
 1. Add your Arabic dictionaries to a group named Arabic. Wait for GoldenDict
    to finish building the headword cache and quit it completely.

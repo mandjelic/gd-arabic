@@ -143,6 +143,8 @@ gd-arabic works offline with your own Arabic dictionaries. Anki is optional. If 
 | `gd-arabic analyze TEXT…` | Shows for each word of a text which dictionary forms it can belong to, the most probable one first. |
 | `gd-arabic lex WORD…` | Shows what `morph.idx` holds for a dictionary form: word class, root and meaning. |
 | `gd-arabic dict-id FILE…` | Prints the id that GoldenDict gives the dictionary with this main file. |
+| `gd-arabic setup-video [--dry-run]` | [Connect mpv and mpvacious](#video-integration) for subtitle lookups. |
+| `gd-arabic uninstall-video [--dry-run]` | Undo video changes and keep the player. |
 | `gd-arabic setup-anki` | Sets up the Arabic deck, note type and built-in receiver. See [Anki](#anki). |
 | `gd-arabic anki-rewrite` | Reads an AnkiConnect `addNote` request on stdin, writes the request for the Arabic card to stdout. |
 
@@ -456,6 +458,20 @@ Video integration uses [mpvacious](https://github.com/Ajatt-Tools/mpvacious), an
 Pause a video and send the current subtitle to GoldenDict. Click a word to see its dictionary form,
 root and meaning. If you use Anki, you can also add the spoken line and a still image to your card.
 
+Quit mpv and choose **Start → gd-arabic → Set up video** on Windows, or run
+`gd-arabic setup-video`. The guided GoldenDict setup also offers this step.
+Use `gd-arabic setup-video --dry-run` to preview changes.
+
+Setup reuses existing installations. It can install mpv through WinGet or a supported Linux
+package manager and download a checksum-verified copy of mpvacious from GitHub using curl and tar.
+On Windows, review the folders it proposes adding to your user PATH for mpv and GoldenDict.
+Restart mpv and open a new terminal after any PATH change.
+
+Existing language profiles stay active. Open a video with Arabic text subtitles and press
+**a** then **p** to cycle to **gd-arabic**. Press **c** to select a line and **t** to toggle autocopy.
+Use `gd-arabic doctor --video` for checks or `gd-arabic uninstall-video` to undo setup.
+The player stays installed. If you edited a managed file, rollback stops to protect your changes.
+
 [Set up video integration](https://github.com/mandjelic/gd-arabic/wiki/Video-Integration)
 
 ## Anki
@@ -572,7 +588,7 @@ bash tests/install.sh
 ```
 
 The install test downloads the real database into a temporary home and repeats the install offline.
-To prepare a release, push a tag matching the Cargo version (for example, `v0.1.1`).
+To prepare a release, push a tag matching the Cargo version (for example, `v0.2.0`).
 After all jobs pass, review the draft in GitHub Releases and publish it.
 
 ## Data and licences

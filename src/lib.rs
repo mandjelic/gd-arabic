@@ -24,3 +24,4 @@ pub mod roots;
 pub mod select;
 pub mod settings;
 pub mod text;
+mod video;
