@@ -11,13 +11,40 @@
 </p>
 
 <p align="center">
-  <a href="#set-up">Install on Linux</a> ·
+  <a href="#install-on-linux">Install on Linux</a> ·
   <a href="#anki">Set up Anki</a> ·
   <a href="#video-integration">Video Integration</a> ·
   <a href="#commands">Commands</a> ·
   <a href="#settings">Settings</a> ·
   <a href="#data-and-licences">Data and licences</a>
 </p>
+
+## Install on Linux
+
+You need GoldenDict-ng, your own Arabic dictionaries, Bash, `curl` and `unzip`. Anki is optional.
+
+1. Open [GitHub Releases](https://github.com/mandjelic/gd-arabic/releases) and download
+   **gd-arabic-linux-x86_64.tar.gz** for most PCs or **gd-arabic-linux-aarch64.tar.gz** for ARM64.
+   Run `uname -m` if you're unsure. If there is no package yet, use the source option below.
+2. Extract the archive and open a terminal in the extracted `gd-arabic` folder. Run
+
+   ```sh
+   bash install.sh
+   ```
+
+3. Follow [Connect GoldenDict](#connect-goldendict) to add your dictionaries and enable clickable words.
+
+The installer puts the program in `~/.local/bin`, downloads and verifies the [Arabic database](#data-and-licences)
+and builds the offline index. It needs no sudo or Rust for a release package. It leaves GoldenDict and Anki
+settings alone. If the installer prints an `export PATH` command, run it in the same terminal before continuing.
+
+**From source** — With a current Rust toolchain, run `bash install.sh` in the repository root.
+It builds the program first. For custom data locations or local root evidence, see [manual setup](#set-up).
+
+**Upgrading** — Quit GoldenDict and run the installer from the new archive. It reuses the database and
+any `src/roots.tsv` in your data folder. Run `gd-arabic links && gd-arabic doctor` before reopening GoldenDict.
+
+## Demo
 
 **From an Arabic subtitle to an Anki card** · 56 seconds
 
@@ -188,6 +215,8 @@ such file.
 
 ## Set-up
 
+If you ran the installer, skip to [step 3](#connect-goldendict). Steps 1 and 2 are the manual alternative.
+
 A script can do the part in GoldenDict's dialogs for you (step 6 and the group of step 3). It is described below these
 steps.
 
@@ -229,6 +258,8 @@ steps.
    Omit `--contemporary "$CONTEMPORARY"` for Buckwalter alone. Only the MDX reader needs the Python package
    `mdict-utils`. The TSV holds the source, headword, word class and root. The compiler keeps its usual guesses
    when the evidence conflicts. The TSV is only read at build time. Keep it locally and supply it on each rebuild.
+
+### Connect GoldenDict
 
 3. Add your Arabic dictionaries to GoldenDict and put them into a group with the name `Arabic`. Start GoldenDict again
    and leave it open until it has written its headword lists. While it works, the status bar says "Now building
@@ -485,6 +516,21 @@ older version. Use `GD_ARABIC_TEST_DATA= cargo test --locked` to run with the bu
 The [sandbox instructions](tests/sandbox/README.md)
 cover both the fresh Anki profile and an existing multilingual router. They exercise GoldenDict's real **(+)**
 button without contacting your desktop collection.
+
+### Linux packages
+
+GitHub Actions tests both CPU architectures on pull requests and pushes to `main`. Each build
+produces an archive and a SHA-256 checksum. To test a package locally on Linux, run
+
+```sh
+cargo build --locked --release
+bash .github/package.sh target/release/gd-arabic
+bash tests/install.sh
+```
+
+The install test downloads the real database into a temporary home and repeats the install offline.
+To prepare a release, push a tag matching the Cargo version (for example, `v0.1.0`).
+After both builds pass, review the draft in GitHub Releases and publish it.
 
 ## Data and licences
 

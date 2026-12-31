@@ -29,3 +29,4 @@ __pycache__/
 *.anki21
 *.apkg
 *.colpkg
+/dist/
