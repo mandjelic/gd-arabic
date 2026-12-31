@@ -131,8 +131,7 @@ impl SetUp {
 
     /// The headword list of the dictionary whose id consists of this one digit.
     fn list(&self, digit: &str) -> PathBuf {
-        let name = format!("{}_HW_x", digit.repeat(32));
-        self.path("cache/goldendict/index").join(name)
+        common::list_file(&self.path("cache/goldendict/index"), digit)
     }
 
     /// The entry of the link table in the group.

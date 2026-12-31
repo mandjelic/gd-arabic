@@ -14,7 +14,7 @@ mod receiver;
 mod setup;
 
 pub(crate) use receiver::{serve, start};
-pub(crate) use setup::{edit as validate_settings, receiver_port, setup};
+pub(crate) use setup::{edit as edit_settings, prepare, receiver_port, setup};
 
 use std::collections::HashMap;
 

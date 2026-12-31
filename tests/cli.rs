@@ -695,7 +695,7 @@ fn index_never_shows_the_secrets_in_the_settings_of_goldendict() {
     let home = home_with_goldendict();
     let config = home.path().join("config/goldendict/config");
     let list = home.path().join("cache/goldendict/index");
-    let list = list.join(format!("{}_HW_x", "a".repeat(32)));
+    let list = common::list_file(&list, "a");
     let outputs = |args: &[&str], status| {
         let command = gd_arabic(&home).arg("index").args(args).assert();
         let command = command.code(status);
@@ -1080,7 +1080,7 @@ fn guided_preview_does_not_write_settings_or_disclose_secrets() {
     fs::write(&config, xml).unwrap();
     for (digit, word) in [("a", "الطلاب"), ("d", "日本語"), ("6", "قلم")] {
         fs::write(
-            index.join(format!("{}_HW_x", digit.repeat(32))),
+            common::list_file(&index, digit),
             common::headword_list(&[word]),
         )
         .unwrap();

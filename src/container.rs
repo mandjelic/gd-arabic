@@ -13,6 +13,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use memmap2::Mmap;
+use tempfile::NamedTempFile;
 
 pub fn join(magic: &[u8; 8], parts: &[Vec<u8>]) -> Vec<u8> {
     let mut file = magic.to_vec();
@@ -65,6 +66,15 @@ pub fn map(path: &Path) -> io::Result<Mmap> {
     // SAFETY: the map is only read, and the file does not change under it, because `replace_file`
     // renames a new file over the old one and never writes into it.
     unsafe { Mmap::map(&file) }
+}
+
+/// A private file in this folder with this content, safely on the disk. The caller gives it its name with
+/// `persist`; until then it goes away by itself.
+pub(crate) fn temporary(folder: &Path, content: &[u8]) -> io::Result<NamedTempFile> {
+    let mut file = NamedTempFile::new_in(folder)?;
+    file.write_all(content)?;
+    file.as_file().sync_all()?;
+    Ok(file)
 }
 
 /// Writes the file under another name in the same folder and then renames it. So a lookup sees the

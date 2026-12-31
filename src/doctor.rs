@@ -12,7 +12,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use crate::gd::config::{AnkiConnect, Config, Dictionary, Group, Program};
-use crate::gd::hwcache;
+use crate::gd::{hwcache, is_goldendict};
 use crate::headwords::{self, Headwords};
 use crate::links;
 use crate::morph::{self, Morph};
@@ -75,7 +75,8 @@ const MORPHOLOGY: &str = "Edit → Dictionaries → Sources → Morphology";
 const PROGRAMS: &str = "Edit → Dictionaries → Sources → Programs";
 const PREFERENCES: &str = "Edit → Preferences → Advanced";
 
-const LINK_TABLE: [&str; 2] = [links::AFF_FILE, links::DIC_FILE];
+/// What GoldenDict puts behind the program on its command line.
+pub(crate) const LOOKUP_ARGS: &str = "--word %GDWORD% --sentence %GDSEARCH%";
 
 /// Makes all checks, and gives the facts after them. A check is left out as long as another mistake makes
 /// it impossible.
@@ -188,7 +189,7 @@ fn order_of_readings(morph: &Morph, table_keys: &[(&str, &str)]) -> Result<(), S
 /// Whether both files of the link table are there and not older than the indexes. An index that cannot be
 /// used has to be built again, and then the table is older than it.
 fn link_table(data_dir: &Path, indexes_can_be_used: bool) -> Result<(), String> {
-    for name in LINK_TABLE {
+    for name in links::FILES {
         let file = data_dir.join(links::FOLDER).join(name);
         let Some(written) = changed(&file) else {
             let file = file.display();
@@ -214,8 +215,7 @@ fn program_entry(config: &Config, group: &str, program: &Path) -> Line {
         if !entry.enabled {
             mistakes.push(format!("it is not enabled ({PROGRAMS})"));
         }
-        // The number of the type Html (GoldenDict-ng 26.11.3, src/config.hh).
-        if entry.kind != 2 {
+        if entry.kind != Program::HTML {
             mistakes.push(format!("its type is not Html ({PROGRAMS})"));
         }
         mistakes.extend(not_in_group(config, group, &entry.id, "it"));
@@ -261,7 +261,7 @@ pub(crate) fn command_line(program: &Path) -> String {
     if path.contains(char::is_whitespace) {
         path = format!("\"{path}\"");
     }
-    format!("{path} --word %GDWORD% --sentence %GDSEARCH%")
+    format!("{path} {LOOKUP_ARGS}")
 }
 
 /// Whether GoldenDict starts this program with a command line. It splits the line at white space, and
@@ -309,7 +309,7 @@ fn morphology(config: &Config, settings: &Settings) -> Result<(), String> {
         let folder = Path::new(&hunspell.dictionaries_path);
         let origin = settings.data_dir.join(links::FOLDER);
         let (mut missing, mut outdated) = (Vec::new(), Vec::new());
-        for name in LINK_TABLE {
+        for name in links::FILES {
             let [link, file] = [folder, &origin].map(|folder| folder.join(name));
             // A link is in its place even while the file that it leads to is missing.
             if link.symlink_metadata().is_err() {
@@ -330,7 +330,7 @@ fn morphology(config: &Config, settings: &Settings) -> Result<(), String> {
         }
     }
     // What GoldenDict calls it.
-    let its_name = "\"Arabic (GDARABIC) Morphology\"";
+    let its_name = &format!("\"{}\"", links::TITLE);
     if !hunspell.enabled.iter().any(|name| name == links::NAME) {
         mistakes.push(format!("{its_name} is not ticked ({MORPHOLOGY})"));
     }
@@ -468,7 +468,7 @@ fn punctuation(config: &Config, include_root: bool) -> Line {
 /// Whether the running GoldenDict can have read the present link table. It reads the table when it starts
 /// and when it rescans the files, not when the table changes. There is no line without a table.
 fn running_goldendict(data_dir: &Path, running_since: Option<SystemTime>) -> Option<Line> {
-    let [aff, dic] = LINK_TABLE.map(|name| changed(&data_dir.join(links::FOLDER).join(name)));
+    let [aff, dic] = links::FILES.map(|name| changed(&data_dir.join(links::FOLDER).join(name)));
     let written = aff?.max(dic?);
     Some(if running_since.is_some_and(|start| start < written) {
         Level::Warn.line(
@@ -502,7 +502,7 @@ pub fn goldendict_start(processes: &Path) -> Option<SystemTime> {
             let stat = fs::read_to_string(process.path().join("stat")).ok()?;
             // `4711 (goldendict) S 1 …`: the third value stands behind the last bracket.
             let (name, values) = stat.rsplit_once(") ")?;
-            if !matches!(name.split_once(" (")?.1, "goldendict" | "goldendict-ng") {
+            if !is_goldendict(name.split_once(" (")?.1) {
                 return None;
             }
             values.split(' ').nth(22 - 3)?.parse().ok()

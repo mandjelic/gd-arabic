@@ -30,12 +30,16 @@ use crate::text;
 /// The folder of the two files in the data folder.
 pub const FOLDER: &str = "hunspell";
 
-/// The names of the two files. GoldenDict makes the name "Arabic (GDARABIC) Morphology" out of them.
+/// The names of the two files.
 pub const AFF_FILE: &str = "ar_GDARABIC.aff";
 pub const DIC_FILE: &str = "ar_GDARABIC.dic";
+pub(crate) const FILES: [&str; 2] = [AFF_FILE, DIC_FILE];
 
 /// The name without an ending. The settings of GoldenDict list the pair under it when it is switched on.
 pub const NAME: &str = "ar_GDARABIC";
+
+/// The name that GoldenDict makes out of it and shows.
+pub(crate) const TITLE: &str = "Arabic (GDARABIC) Morphology";
 
 /// Arabic comma, written behind a root. The dictionaries find the root all the same, because GoldenDict
 /// drops punctuation at both ends of a word as long as its preference "ignore punctuation" is on. But a
