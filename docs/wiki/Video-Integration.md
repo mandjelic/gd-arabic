@@ -52,7 +52,8 @@ For unattended setup, `gd-arabic setup --yes` skips video unless you add `--vide
 Add `--install-mpv` to allow a missing player to be installed. The package manager
 may still ask for confirmation or administrator access.
 
-Run `gd-arabic doctor --video` to check the installation. To undo video changes separately
+Run `gd-arabic doctor --video` to check the installation. It starts mpv for a moment to ask for its
+version and encoders, which plain `gd-arabic doctor` never does. To undo video changes separately
 from GoldenDict, preview `gd-arabic uninstall-video --dry-run` and then run
 `gd-arabic uninstall-video`. This leaves mpv installed and stops if managed files changed.
 

@@ -8,6 +8,7 @@
 //!      | the parts, each filled up to a multiple of 8 bytes
 //! ```
 
+use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;
@@ -57,7 +58,7 @@ pub fn parts<'a, const N: usize>(
 }
 
 pub fn u64_at(bytes: &[u8], at: usize) -> usize {
-    u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap()) as usize
+    u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes")) as usize
 }
 
 /// Maps a file that was written with `replace_file`.
@@ -75,6 +76,16 @@ pub(crate) fn temporary(folder: &Path, content: &[u8]) -> io::Result<NamedTempFi
     file.write_all(content)?;
     file.as_file().sync_all()?;
     Ok(file)
+}
+
+/// The digest of a file as programs usually write it: two small hexadecimal digits for each byte.
+pub(crate) fn hex(digest: &[u8]) -> String {
+    let mut text = String::with_capacity(2 * digest.len());
+    for byte in digest {
+        // Writing into a string cannot fail.
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
 }
 
 /// Writes the file under another name in the same folder and then renames it. So a lookup sees the

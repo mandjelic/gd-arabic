@@ -2,7 +2,10 @@
 
 //! The lookup binds the port and passes the socket to the receiver.
 
-use super::*;
+use super::{
+    fs, http, is_goldendict, json, lookup_port, ping, run, setup, thread, Config, Duration,
+    Instant, Settings, TcpListener, PORT_RELEASE,
+};
 use crate::settings::Options;
 use rustix::event::{poll, PollFd, PollFlags};
 use rustix::process::{getppid, pidfd_open, Pid, PidfdFlags};
@@ -96,7 +99,7 @@ pub(crate) fn serve() -> Result<(), String> {
     if listener.local_addr().ok() != Some(http::address(port)) {
         return Err("missing local socket".into());
     }
-    let pid = pid.as_raw_nonzero().get() as u32;
+    let pid = pid.as_raw_nonzero().get().unsigned_abs();
     run(listener, &settings, port, pid, move || {
         let mut fds = [PollFd::new(&lifetime, PollFlags::IN)];
         while poll(&mut fds, None) == Err(rustix::io::Errno::INTR) {}

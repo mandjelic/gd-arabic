@@ -3,7 +3,11 @@
 //! What the tests of several files need.
 
 // Each of these files is a program of its own, and not every one of them needs everything here.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    clippy::allow_attributes,
+    reason = "`expect` would complain in a file that needs everything"
+)]
 
 use std::fs;
 use std::path::{Path, PathBuf};

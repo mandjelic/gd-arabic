@@ -4,7 +4,11 @@
 //! GoldenDict itself to the background receiver so PID reuse cannot extend
 //! its lifetime. The Start menu shortcut still runs in the foreground.
 
-use super::*;
+use super::{
+    http, is_goldendict, json, lookup_port, ping, run, setup, thread, Config, Duration, Instant,
+    Settings, TcpListener, PORT_RELEASE,
+};
+use crate::cli::complain;
 use crate::settings::Options;
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
@@ -38,7 +42,7 @@ fn parent() -> io::Result<Option<OwnedHandle>> {
             dwSize: size_of::<PROCESSENTRY32W>() as u32,
             ..Default::default()
         };
-        let mut found = Process32FirstW(snapshot.as_raw_handle(), &mut entry);
+        let mut found = Process32FirstW(snapshot.as_raw_handle(), &raw mut entry);
         while found != 0 {
             if entry.th32ProcessID == std::process::id() {
                 let owner = OpenProcess(
@@ -51,19 +55,19 @@ fn parent() -> io::Result<Option<OwnedHandle>> {
                 }
                 return Ok(Some(OwnedHandle::from_raw_handle(owner)));
             }
-            found = Process32NextW(snapshot.as_raw_handle(), &mut entry);
+            found = Process32NextW(snapshot.as_raw_handle(), &raw mut entry);
         }
         Ok(None)
     }
 }
 
 fn goldendict(owner: &OwnedHandle) -> Option<u32> {
-    let mut path = [0u16; 32768];
+    let mut path = vec![0u16; 32768];
     let mut len = path.len() as u32;
     // SAFETY: the handle stays open and len is the buffer size in WCHARs.
     unsafe {
         let handle = owner.as_raw_handle();
-        if QueryFullProcessImageNameW(handle, 0, path.as_mut_ptr(), &mut len) == 0
+        if QueryFullProcessImageNameW(handle, 0, path.as_mut_ptr(), &raw mut len) == 0
             || WaitForSingleObject(handle, 0) != WAIT_TIMEOUT
         {
             return None;
@@ -111,11 +115,12 @@ pub(crate) fn start(settings: &Settings) -> Result<(), String> {
         io::stdout().as_raw_handle(),
         io::stderr().as_raw_handle(),
     ] {
+        if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+            continue;
+        }
         // SAFETY: only clear inheritance on this process's standard handles.
-        if !handle.is_null()
-            && handle != INVALID_HANDLE_VALUE
-            && unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0
-        {
+        let cleared = unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+        if cleared == 0 {
             return Err(format!(
                 "Cannot detach the Anki receiver: {}",
                 io::Error::last_os_error()
@@ -193,7 +198,9 @@ pub(crate) fn serve() -> Result<(), String> {
             WaitForSingleObject(owner.as_raw_handle(), INFINITE);
         },
         None => {
-            eprintln!("Anki receiver listening on {address}. Close this window to stop.");
+            complain(&format!(
+                "Anki receiver listening on {address}. Close this window to stop."
+            ));
             loop {
                 thread::park();
             }

@@ -150,6 +150,17 @@ def as_goldendict(exe, port, mode):
             for connection in silent:
                 connection.close()
         return
+    if mode == "late":
+        # The time to receive the request counts too. Anki would have saved this card after 3 seconds.
+        body = json.dumps({"action": "addNote", "version": 6, "params": {"note": note}}).encode()
+        with socket.create_connection((HOST, port), timeout=5) as slow:
+            slow.sendall(b"POST / HTTP/1.1\r\nHost: %s:%d\r\nContent-Type: application/json\r\n"
+                         b"Content-Length: %d\r\n\r\n" % (HOST.encode(), port, len(body)))
+            time.sleep(1.5)
+            slow.sendall(body)
+            reply = slow.makefile("rb").read()
+            assert b"AnkiConnect" in reply or b"too slowly" in reply, reply
+        return
     assert post(port, "addNote", note=note) == 123
 
 
@@ -229,6 +240,10 @@ def check(root, exe, morph, anki):
     launch("slow")
     assert failure in doctor()
     wait_until_free()
+    anki.delay = 0.3
+    launch("late")
+    wait_until_free()
+    anki.delay = 0.6
     launch("quit")
     launch("restart")
     time.sleep(3)

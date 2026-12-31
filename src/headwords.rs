@@ -231,7 +231,7 @@ pub fn build_from_lists(folder: &Path, index: &Path) -> Result<Report, String> {
     };
     let entries = fs::read_dir(folder).and_then(Iterator::collect::<io::Result<Vec<_>>>);
     let entries = entries.map_err(|error| cannot_read(folder, error))?;
-    let mut files: Vec<PathBuf> = entries.iter().map(|entry| entry.path()).collect();
+    let mut files: Vec<PathBuf> = entries.iter().map(std::fs::DirEntry::path).collect();
     files.retain(|file| file.extension().is_some_and(|ending| ending == "txt"));
     files.sort();
     if files.is_empty() {
@@ -812,7 +812,7 @@ mod tests {
         let mut reader = Reader(&bytes);
         assert_eq!(numbers.map(|_| reader.number()), numbers.map(Some));
         assert_eq!(texts.map(|_| reader.text()), texts.map(Some));
-        assert!(reader.0.is_empty());
+        assert_eq!(reader.0, [0; 0]);
 
         let mut bytes = Vec::new();
         push_number(&mut bytes, 127);

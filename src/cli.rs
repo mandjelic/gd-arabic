@@ -3,6 +3,7 @@
 //! The command line: the lookup that GoldenDict starts, and the commands.
 
 use std::any::Any;
+use std::fmt;
 use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
 use std::panic::{self, UnwindSafe};
@@ -147,6 +148,10 @@ impl Format {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a flag of the command line"
+)]
 #[derive(Debug, Default)]
 struct Arguments {
     action: Action,
@@ -184,6 +189,16 @@ struct Arguments {
 }
 
 impl Arguments {
+    fn mode(&self) -> Mode {
+        if self.dry_run {
+            Mode::DryRun
+        } else if self.yes {
+            Mode::Yes
+        } else {
+            Mode::Ask
+        }
+    }
+
     /// Reads the arguments one after the other. After an error `action` still says what the program
     /// was asked to do up to that point, because that decides where the message has to go.
     fn read(&mut self, mut parser: lexopt::Parser) -> Result<(), lexopt::Error> {
@@ -213,21 +228,21 @@ impl Arguments {
                 (Action::Command("setup-video"), Long("install-mpv")) => self.player.install = true,
                 (Action::Command("setup-video"), Long("activate")) => self.player.activate = true,
                 (Action::Command("setup-video"), Long("mpv")) => {
-                    self.player.mpv = Some(parser.value()?.into())
+                    self.player.mpv = Some(parser.value()?.into());
                 }
                 (Action::Command("setup-video"), Long("goldendict")) => {
-                    self.player.gd = Some(parser.value()?.into())
+                    self.player.gd = Some(parser.value()?.into());
                 }
                 (Action::Command("setup-video"), Long("mpv-config-dir")) => {
-                    self.player.dir = Some(parser.value()?.into())
+                    self.player.dir = Some(parser.value()?.into());
                 }
                 (Action::Command("setup" | "setup-video"), Long("yes")) => self.yes = true,
                 (Action::Command("setup"), Long("anki")) => self.anki = true,
                 (Action::Command("setup"), Long("dictionary")) => {
-                    self.dictionaries.push(parser.value()?.string()?)
+                    self.dictionaries.push(parser.value()?.string()?);
                 }
                 (Action::Command("setup-anki"), Long("collection-only")) => {
-                    self.collection_only = true
+                    self.collection_only = true;
                 }
                 (Action::Command("setup-anki"), Long("listen-port")) => {
                     self.listen_port = Some(parser.value()?.parse()?);
@@ -374,16 +389,15 @@ fn run_command(name: &str, arguments: Arguments) -> Result<(), (u8, String)> {
     let settings = Settings::load(arguments.options.clone()).map_err(failed)?;
     match name {
         "setup" => {
-            crate::gd::setup::run(
-                &settings,
-                arguments.dry_run,
-                arguments.yes,
-                &arguments.dictionaries,
-                arguments.anki,
-                arguments.preferences,
-            )
-            .map_err(failed)?;
-            if !arguments.dry_run {
+            let mode = arguments.mode();
+            let choices = crate::gd::setup::Choices {
+                mode,
+                names: &arguments.dictionaries,
+                anki: arguments.anki,
+                preferences: arguments.preferences,
+            };
+            crate::gd::setup::run(&settings, choices).map_err(failed)?;
+            if mode != Mode::DryRun {
                 doctor(&settings).map_err(failed)?;
                 print(&format!(
                     "Ready. Open GoldenDict and select {}.\n",
@@ -391,28 +405,15 @@ fn run_command(name: &str, arguments: Arguments) -> Result<(), (u8, String)> {
                 ))
                 .map_err(failed)?;
             }
-            if arguments.video
-                || (!arguments.dry_run
-                    && !arguments.yes
-                    && crate::video::offer().map_err(failed)?)
-            {
-                crate::video::setup(
-                    &settings,
-                    arguments.player,
-                    arguments.dry_run,
-                    arguments.yes,
-                )
-                .map_err(failed)?;
+            if arguments.video || (mode == Mode::Ask && crate::video::offer().map_err(failed)?) {
+                crate::video::setup(&settings, arguments.player, mode).map_err(failed)?;
             }
             Ok(())
         }
-        "setup-video" => crate::video::setup(
-            &settings,
-            arguments.player,
-            arguments.dry_run,
-            arguments.yes,
-        )
-        .map_err(failed),
+        "setup-video" => {
+            let mode = arguments.mode();
+            crate::video::setup(&settings, arguments.player, mode).map_err(failed)
+        }
         "uninstall-video" => crate::video::undo(&settings, arguments.dry_run).map_err(failed),
         "uninstall" => crate::gd::setup::uninstall(&settings, arguments.dry_run).map_err(failed),
         "build-data" => {
@@ -439,9 +440,17 @@ fn run_command(name: &str, arguments: Arguments) -> Result<(), (u8, String)> {
         "dict-id" if arguments.files.is_empty() => Err(misused("FILE is missing")),
         "dict-id" => dict_id(&arguments.files, arguments.are_one_dictionary).map_err(failed),
         "doctor" => {
-            let result = doctor(&settings);
-            crate::video::doctor(&settings, arguments.video).map_err(failed)?;
-            result.map_err(failed)
+            // The second part runs, and its error is told, even when the first one has failed.
+            let parts = [
+                doctor(&settings),
+                crate::video::doctor(&settings, arguments.video),
+            ];
+            let errors: Vec<String> = parts.into_iter().filter_map(Result::err).collect();
+            if errors.is_empty() {
+                Ok(())
+            } else {
+                Err(failed(errors.join(". ")))
+            }
         }
         "setup-anki" => {
             if arguments.collection_only && arguments.listen_port.is_some() {
@@ -938,6 +947,22 @@ fn panic_text(cause: &(dyn Any + Send)) -> &str {
     }
 }
 
+/// Whether a setup command changes anything, and whether it asks first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Mode {
+    /// Only show what would be done.
+    DryRun,
+    /// Ask before each choice.
+    Ask,
+    /// Apply everything without a question.
+    Yes,
+}
+
+/// Writes a line to stdout. `println!` would panic when the reader has gone.
+pub(crate) fn say(line: fmt::Arguments<'_>) -> Result<(), String> {
+    print(&format!("{line}\n"))
+}
+
 /// Writes to stdout. That the reader has gone, as in `gd-arabic --help | head -1`, is no error.
 fn print(text: &str) -> Result<(), String> {
     let mut stdout = io::stdout().lock();
@@ -952,8 +977,13 @@ fn print(text: &str) -> Result<(), String> {
     }
 }
 
+/// Asks something on stderr. The answer is to be typed on the same line.
+pub(crate) fn prompt(question: &str) {
+    let _ = write!(io::stderr(), "{question} ");
+}
+
 /// Writes a message to stderr. `eprintln!` would panic when stderr cannot be written.
-fn complain(message: &str) {
+pub(crate) fn complain(message: &str) {
     let _ = writeln!(io::stderr(), "{message}");
 }
 

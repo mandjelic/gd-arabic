@@ -9,6 +9,8 @@ use std::path::{self, Component, Path, PathBuf};
 
 use md5::{Digest, Md5};
 
+use crate::container::hex;
+
 /// The id of a dictionary that is made of these files: the MD5 of their names in byte order, each
 /// followed by a NUL byte (GoldenDict-ng 26.11.3, src/dict/dictionary.cc, `makeDictionaryId`). So it
 /// depends on the names with their folders, never on what is in the files.
@@ -35,8 +37,7 @@ pub fn id_of(names: &[impl AsRef<Path>]) -> String {
 }
 
 pub fn md5_hex(bytes: &[u8]) -> String {
-    let digest = Md5::digest(bytes);
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    hex(&Md5::digest(bytes))
 }
 
 /// An absolute path as GoldenDict spells it, which is what `QDir::cleanPath` of Qt makes of it: no part
@@ -336,6 +337,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_same_file_has_one_id_and_a_link_has_another() {
         let folder = folder_with(&["sub/x.mdx", "sub/x.mdd"]);

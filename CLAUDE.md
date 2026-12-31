@@ -15,7 +15,7 @@ GD_ARABIC_TEST_DATA= cargo test --locked                   # built-in fixtures o
 cargo run -- analyze الطلاب                                # readings of a word (needs morph.idx)
 ```
 
-CI does not run clippy or rustfmt, but the code is currently clean under `cargo clippy --locked --all-targets` and `cargo fmt --check`.
+CI does not run clippy or rustfmt, but the code is currently clean under `cargo clippy --locked --all-targets` and `cargo fmt --check`. The lints are in `Cargo.toml` and `clippy.toml`. Print with `say`, `print` and `complain` of `cli.rs`, because `println!` and `eprintln!` panic when nobody reads the output.
 
 Tests against the real morphology database use `~/.local/share/gd-arabic`, or the folder in `GD_ARABIC_TEST_DATA`. **Without that data they print `skipped: no morphology data` and still pass**, so a green run may not have checked `tests/readings.rs` or the other real-word tests. `docs/wiki/Manual-Setup.md` step 2 shows how to download and compile the database.
 
@@ -57,7 +57,7 @@ Hand-made corrections of single words go in `morph/overrides.rs` (names and root
 - A lookup always exits 0. Errors and panics become a short HTML message, because GoldenDict adds its own warning otherwise. This is why the release profile must not set `panic = "abort"`.
 - `anki-rewrite` exits 0 (send stdout), 3 (not an Arabic request, continue normal routing) or 1 (one-line error on stderr).
 - An export answers within GoldenDict's 3 second limit and never starts `addNote` too late for that. Otherwise the user retries a card that was saved.
-- `doctor` only reads files. It never starts or contacts another program.
+- `doctor` only reads files. It never starts or contacts another program. The one exception is `doctor --video`, which asks mpv for its version and encoders.
 - GoldenDict's settings file holds secrets. Never quote it in messages. Only explicit setup commands edit it, without reserializing it, so unrelated settings survive.
 - Setup never rewrites an existing Anki note type or replaces an existing Anki destination.
 - Behaviour copied from GoldenDict is tied to GoldenDict-ng 26.11.3; comments name the source file concerned.
