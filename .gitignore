@@ -1,0 +1,30 @@
+/target
+
+# The downloaded morphology database, the compiled indexes and the link table: never part of this repository.
+*.db
+*.idx
+*.aff
+*.dic
+
+# Dictionaries.
+*.ifo
+*.dict
+*.dict.dz
+*.syn
+*.mdx
+*.mdd
+*.dsl
+*.dsl.dz
+
+__pycache__/
+
+# Private development notes, local setup and test output.
+/plans/
+/reports/
+/research_notes/
+/config.toml
+*.before-gd-arabic*
+*.anki2
+*.anki21
+*.apkg
+*.colpkg

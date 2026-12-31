@@ -1,0 +1,52 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+# The rehearsal in GoldenDict
+
+`gate.sh` installs gd-arabic in a GoldenDict that has nothing to do with yours, uses it like a reader, and compares what
+GoldenDict shows and sends to Anki with what has to be there. It takes about a minute. Run it before a release, after a
+change of `assets/`, and when a new version of GoldenDict is out:
+
+```sh
+cargo build --release
+tests/sandbox/gate.sh
+```
+
+`cargo test` never starts it.
+
+Row G15 measures how long gd-arabic takes. It fails when the computer is busy with something else, for example with a
+build. So start the gate when nothing else is running.
+
+## What it needs
+
+- `bwrap` (bubblewrap), `python3` and `hyperfine`
+- `goldendict` (GoldenDict-ng) with Qt's platform plugin `vnc`, which is a part of Qt (`libqvnc.so`)
+- `~/.local/share/gd-arabic/morph.idx`, the file that `gd-arabic build-data` makes
+- the network, but only the first time: it makes a Python environment in `~/.cache/gd-arabic-dev/mdict-venv` with the
+  package `mdict-utils`, which writes the MDX dictionary. Without it the rows G3 and G6 say `not run`.
+- the Hunspell dictionary `ja_JP` in `/usr/share/hunspell`. Without it a part of the row G10 is left out, and the row
+  says `not run`.
+
+## What it does to your computer
+
+Nothing. GoldenDict runs in a sandbox with a network, processes and a home folder of its own, and it has no window. Your
+own GoldenDict and Anki can go on running: the sandbox can't see them, and the rehearsal checks that before it starts
+GoldenDict (`logs/preflight.txt`). Apart from the Python environment, it writes only to its own folder,
+`~/.cache/gd-arabic-dev/sandbox/sb`. You can name another folder below `~/.cache/gd-arabic-dev/sandbox/`. **The folder
+is emptied first.**
+
+G1 checks that the panel requests Noto Naskh Arabic. G4 checks that a root dictionary stays visible and that
+a secondary root article in a word dictionary is still readable under **Other meanings**. G6 compares a direct
+lookup of `علم` with a sentence containing `عِلْم`, then selects the alternative `عَلَم` and checks the Anki export.
+It also distinguishes `أب` from `أبّ` and checks the click on `بِسْمِ`. Two MDX keys for one article should
+give one copy on the card. A different definition with the same reading should remain visible.
+
+## What you see
+
+One line for each of the 19 rows, `PASS`, `FAIL` or `not run`, and at the end the folder with the logs. The exit status
+is 0 if no row has failed. What a row looks at stands in `gate_driver.py`, in the function with its number, and for G19
+at the end of `gate_session.sh`. In the logs:
+
+- `gate-N.json`: what the row N has seen, and what of it is wrong
+- `router.jsonl`: every request that GoldenDict has sent to Anki, what gd-arabic made of it, and the answer
+- `anki.jsonl`: what has come to Anki, or rather to `recorder.py`, which stands in for it
+- `goldendict-1.log` and `goldendict-2.log`: what GoldenDict itself has written
+- `cfgtest.txt`: the tests of `assets/install/add-to-goldendict.py`, the script that changes GoldenDict's settings
