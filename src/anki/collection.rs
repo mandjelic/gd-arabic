@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use super::http;
 use crate::settings::Anki;
 
-const FIELDS: [&str; 7] = [
+const FIELDS: [&str; 9] = [
     "Word",
     "Sentence",
     "Gloss",
@@ -16,7 +16,11 @@ const FIELDS: [&str; 7] = [
     "Root",
     "Info",
     "Audio",
+    "SentenceAudio",
+    "Thumbnail",
 ];
+// The original seven fields are the only ones GoldenDict writes.
+const EXPORT_FIELDS: usize = 7;
 const FRONT: &str = include_str!("../../assets/anki/arabic-sentence.front.html");
 const BACK: &str = include_str!("../../assets/anki/arabic-sentence.back.html");
 const CSS: &str = include_str!("../../assets/anki/arabic-sentence.css");
@@ -48,7 +52,7 @@ fn check_model(
 ) -> Result<(), String> {
     let params = json!({"modelName":anki.model});
     let fields = ask("modelFieldNames", params.clone())?;
-    if fields != json!(FIELDS) {
+    if fields != json!(FIELDS) && fields != json!(&FIELDS[..EXPORT_FIELDS]) {
         return Err(format!("the existing \"{}\" note type has incompatible fields. Expected {}. Choose another model name in config.toml.", anki.model, FIELDS.join(", ")));
     }
     let templates = ask("modelTemplates", params)?;
@@ -98,7 +102,7 @@ fn prepare_with(
         &anki.audio,
     ]
     .map(String::as_str)
-        != FIELDS
+        != FIELDS[..EXPORT_FIELDS]
     {
         return Err("setup-anki needs the standard seven field names. Use anki-rewrite with a router for custom fields.".into());
     }
@@ -184,6 +188,20 @@ mod tests {
             assert_eq!(report.matches(expected).count(), 2);
         }
         assert_eq!(changes, ["model", "deck"]);
+    }
+
+    #[test]
+    fn legacy_notes_work_without_a_media_migration() {
+        check_model(&Anki::default(), &mut |action, _| {
+            Ok(match action {
+                "modelFieldNames" => json!(&FIELDS[..EXPORT_FIELDS]),
+                "modelTemplates" => {
+                    json!({"Sentence":{"Front":FRONT,"Back":"{{Word}}{{Root}}{{Definition}}"}})
+                }
+                other => panic!("unexpected action {other}"),
+            })
+        })
+        .unwrap();
     }
 
     #[test]
