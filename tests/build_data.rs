@@ -410,12 +410,13 @@ fn a_file_of_another_version_is_refused() {
     let file = fs::read(folder.index()).unwrap();
     let records = file.windows(8).position(|bytes| bytes == b"GDARMOR2");
     let version = records.unwrap() + 8;
-    assert_eq!(file[version..version + 4], 2u32.to_le_bytes());
+    assert_eq!(file[version..version + 4], 4u32.to_le_bytes());
     for (at, other) in [
         (0, &b"GDARALL1"[..]),
         (records.unwrap(), b"GDARMOR1"),
-        (version, &1u32.to_le_bytes()),
+        (version, &2u32.to_le_bytes()),
         (version, &3u32.to_le_bytes()),
+        (version, &5u32.to_le_bytes()),
         // The size of a record.
         (version + 4, &68u32.to_le_bytes()),
     ] {
@@ -530,6 +531,18 @@ const REAL_LEXEMES: &[(&str, &str, &str, &str)] = &[
     ("حَبّ", "verb", "حبب", "love;like;want"),
     ("اِنْبَغَى", "verb", "بغ#|Y", ""),
     ("لَيْسَ", "verb", "ل#س|Y", ""),
+    ("حارّ", "noun", "حرر", "hot;fervent"),
+    ("حادّ", "noun", "حدد", "sharp;intense"),
+    ("أَمَرّ", "noun", "مرر", "more;most_bitter"),
+    ("أَحَدّ", "noun", "حدد", "sharper"),
+    ("أَجَلّ", "noun", "جلل", "greater;more_splendid"),
+    ("مَصْرِف", "noun", "صرف", "bank"),
+    ("مَحار", "noun", "ح#ر|W", "oyster;shellfish;mother-of-pearl"),
+    ("تُراث", "noun", "#رث|W", "heritage;inheritance"),
+    ("اِسْتَماح", "verb", "م#ح|Y", "request"),
+    ("طَوِيلاً", "adv", "ط#ل|W", ""),
+    ("يَمِيناً", "adv", "#من|Y", ""),
+    ("تَقْرِيباً", "adv", "قرب", ""),
 ];
 
 #[test]
@@ -550,15 +563,18 @@ fn the_real_database() {
         Counts {
             prefixes: table(452, 60),
             suffixes: table(828, 193),
-            stems: table(72_734, 37_301),
+            stems: table(72_735, 37_302),
             pairs_ab: 1_648,
             pairs_bc: 1_285,
             pairs_ac: 598,
             lexemes: 39_819,
-            masked_lexemes: 10_883,
+            masked_lexemes: 10_881,
             patched_lines: vec![9, 7, 4, 2, 1, 1],
             // `مُؤْمِن` and `مِئَة` each name two lexemes.
-            overridden_lexemes: vec![1, 1, 1, 1, 2, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1],
+            overridden_lexemes: vec![
+                1, 1, 1, 1, 2, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                1,
+            ],
         }
     );
 

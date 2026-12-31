@@ -26,7 +26,7 @@ pub const MAGIC: &[u8; 8] = b"GDARMOR2";
 /// To be raised whenever the builder writes something else for the same database: with another
 /// layout, another rule for the root or the gloss, or another table of corrections. The reader
 /// refuses a file with any other number.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 4;
 pub const HEADER_SIZE: usize = 128;
 
 /// Features with few different values. A record holds them as one byte each, so their string ids

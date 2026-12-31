@@ -586,6 +586,42 @@ fn a_selection_as_the_definition() {
     }
 }
 
+/// The card gives each line the direction of its first letter. In an Arabic-English lexicon this is often a
+/// letter of the headword.
+#[test]
+fn an_english_line_that_begins_with_an_arabic_word_gets_a_direction_mark() {
+    let home = home();
+    let mark = '\u{200E}';
+    for line in [
+        "طَالِبٌ Seeking: (see 1) and a student.",
+        "طالب طَالِبٌ i. q. مُطَالِبٌ, q. v.",
+        // The first letter counts, not the bracket or the number in front of it.
+        "(2) [طَلَبَةٌ] students",
+        // One Latin letter for ten Arabic ones.
+        "طالب طالب طل a",
+    ] {
+        for text in [line.to_string(), format!("طالب<br>{line}<br>student")] {
+            let marked = text.replace(line, &format!("{mark}{line}"));
+            // For a word that the database knows, and for one that it does not know.
+            for word in ["طالب", "قلم"] {
+                let request = request([word, &text, "ذهب الطلاب إلى المكتبة"]);
+                assert_eq!(note(&home, &request)["fields"]["Definition"], *marked);
+            }
+        }
+    }
+    for text in [
+        "طَالِبٌ",
+        "student طَالِبٌ",
+        "\u{200E}طَالِبٌ student",
+        "1. – 2.",
+        "طالب طالب طلب a",
+        "أخذ الطبيب عيّنة من الحمض النوويّ (DNA) ثمّ أرسلها إلى المختبر",
+    ] {
+        let request = request(["طالب", text, "ذهب الطلاب إلى المكتبة"]);
+        assert_eq!(note(&home, &request)["fields"]["Definition"], *text);
+    }
+}
+
 #[test]
 fn the_sound_goes_into_the_field_of_the_arabic_note_type() {
     let home = home();

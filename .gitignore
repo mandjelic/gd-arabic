@@ -5,6 +5,7 @@
 *.idx
 *.aff
 *.dic
+roots.tsv
 
 # Dictionaries.
 *.ifo

@@ -51,7 +51,7 @@ KAKI, GAKI = "\u304b\u304d", "\u304c\u304d"  # かき, がき
 TABERU = "\u98df\u3079\u308b"  # 食べる
 
 WORDS = {
-    "GATE-W1": [ZAHAB, TALIB, ILA, MAKTABA, KATAB, KITAB, MASUL],
+    "GATE-W1": [ZAHAB, TALIB, ILA, MAKTABA, KATAB, KITAB, MASUL, "مئة"],
     "GATE-W2": [TALIB_MARKS, TALIB_TANWIN, MAKTABA_MARKS, KITAB_MARKS, MASUL_YEH, *ILM_SPELLINGS,
                 "اسم", "بسم", "سم", "أب", "أبّ"],
     "GATE-W3": [*ILM_SPELLINGS, TALIB_KASRA],
@@ -173,6 +173,29 @@ def write_mdx_source(folder):
         ("اَسْم", "اَسْم", "other-reading"),
     ]:
         entries.append(f"{index}\n{index}\n{reading} <b>{meaning}</b>\n</>\n")
+    # Like the Dictionary of Contemporary Arabic: each numbered meaning of a verb is a record of its own, and
+    # only nouns and function words have a label in brackets. No record closes its <body>, so each contains the next.
+    record = '<body><div><div>[{}]</div><font id="md">{}</font>{}: {}</div>'
+    noun, function_word = " <font color=brown>[مفرد]</font>", " <font color=brown>[كلمة وظيفيَّة]</font>"
+    for word, root, heading, rest, meaning in [
+        ("رجع", "ر ج ع", "رجَعَ<sup>١</sup>", "/ رجَعَ عن يَرجِع، فهو راجع", "verb-with-two-forms"),
+        ("رجع", "ر ج ع", "رجَعَ<sup>٢</sup>", " يَرجِع، فهو راجع", "verb-with-vowel"),
+        ("رجع", "ر ج ع", "رجَعَ<sup>٣</sup>", " يرجِع، فهو راجع", "verb-without-vowel"),
+        ("رجع", "ر ج ع", "رَجْع", noun, "noun-like-the-verb"),
+        ("بين", "ب ي ن", "بَيْن", noun, "rare-noun"),
+        ("بين", "ب ي ن", "بَيْنَ", function_word, "preposition"),
+        ("بين", "ب ي ن", "بيَّنَ", " يُبيِّن، تبيينًا", "verb-like-the-noun"),
+    ]:
+        entries.append(f"{word}\n{record.format(root, heading, rest, meaning)}\n</>\n")
+    # Like the Wiktionary extract, where a tag names the word class.
+    tagged = ('<div class="entry"><span class="headword-term">{}</span><div class="entry-body"><div class="definition-tag-list">'
+              '<span data-category="partOfSpeech" data-details="{}">{}</span></div>{}</div></div>')
+    for heading, word_class, meaning in [
+        ("عِنْد", "noun", "rare-noun"),
+        ("عِنْدَ", "preposition", "preposition"),
+        ("عَنَدَ", "verb", "verb-like-the-noun"),
+    ]:
+        entries.append(f"عند\n{tagged.format(heading, word_class, word_class, meaning)}\n</>\n")
     (folder / "GATE-W3.txt").write_text("".join(entries), encoding="utf-8")
     (folder / "title.txt").write_text("GATE-W3", encoding="utf-8")
     (folder / "description.txt").write_text("A made-up dictionary for a test.", encoding="utf-8")

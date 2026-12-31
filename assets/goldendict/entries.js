@@ -73,14 +73,13 @@
     const headings = body.querySelectorAll('gd-section-body > div > font[id="md"]');
     return Array.from(headings, head => {
       const div = head.parentElement;
-      const radicals = div.textContent.match(/^\s*\[([ء-غف-ي ]+)\]/u)?.[1];
+      const text = div.textContent;
+      const radicals = text.match(/^\s*\[([ء-غف-ي ]+)\]/u)?.[1];
       const heading = first(head.textContent);
-      const after = head.nextSibling?.textContent?.trim() || '';
-      const nominal = head.nextElementSibling?.matches('font[color="brown"]') &&
-        /^\[(مفرد|جمع|مثنى|مُثنّى)/u.test(head.nextElementSibling.textContent);
-      // A past form followed by its imperfect, e.g. طالبَ يُطالِب, is a verb.
-      const verb = /َ$/u.test(heading) && /^ي[َُِ]/u.test(after);
-      const kind = nominal ? 'nominal' : verb ? 'verb' : '';
+      // Before its first comma or colon a noun or adjective has its number in brackets, and a
+      // function word has [كلمة وظيفيَّة]. Only a verb has neither: رجَعَ١/ رجَعَ عن يَرجِع، رُجوعًا.
+      const label = text.match(/^[^،:●]*\[(مفرد|جمع|مثنى|مُثنّى|كلمة)/u)?.[1];
+      const kind = !label ? 'verb' : label === 'كلمة' ? '' : 'nominal';
       return { nodes: [div], heading, kind, radicals: radicals && bare(radicals) };
     });
   }
@@ -98,23 +97,9 @@
     if (entry.dsl && (role === 'verb' || /[ً-ْ]/u.test(lemma))) {
       return /[ً-ْ]/u.test(entry.heading) ? 2 : 1;
     }
-    return entry.kind ? 2 : 1;
-  }
-
-  // GoldenDict exports innerText without the dictionary's direction rule. The Arabic index
-  // would make Anki lay out the English paragraph from the right. Carry the direction across
-  // in a non-selectable mark and leave the source text and links alone.
-  function keepEnglishDirection(entry) {
-    if (!entry.index) return;
-    const node = entry.nodes[0];
-    const start = node.textContent.slice(0, 512);
-    const english = start.match(/[a-z]/gi)?.length || 0;
-    const arabic = start.match(/[ء-غف-ي]/gu)?.length || 0;
-    if (english <= arabic && !/\bsee art\./i.test(start)) return;
-    const mark = document.createElement('span');
-    mark.style.userSelect = 'none';
-    mark.textContent = '\u200e';
-    node.prepend(mark);
+    // The morphology database calls many prepositions, numbers and pronouns nouns, e.g. عند, بين
+    // and واحد. So an entry of such a class supports the reading as much as a noun does.
+    return entry.kind || role === 'nominal' ? 2 : 1;
   }
 
   function arrange(body) {
@@ -137,7 +122,6 @@
       seen.add(identity);
       return true;
     }));
-    best.forEach(keepEnglishDirection);
     // An unrecognised edition or a dictionary which only answers the root stays usable as-is.
     if (best.size === rows.length) return;
     const other = document.createElement('details');

@@ -22,8 +22,9 @@ pub fn candidates(rootinfo: &str, pos: &str, headwords: &Headwords) -> Vec<Root>
     let masked = letters.matches('#').count();
     let has_root = match pos {
         "noun" | "verb" | "adj" | "noun_quant" | "noun_prop" => true,
-        // Of an adverb a masked letter says too little: `هنا` "here" would get `هنأ`.
-        "adv" => masked == 0,
+        // A single known class fixes the missing letter, e.g. ط#ل|W for طويلاً.
+        // Never guess between classes for an adverb: هنا "here" would get هنأ.
+        "adv" => masked == 0 || (masked == 1 && matches!(classes, "W" | "Y" | "H")),
         _ => false,
     };
     if !has_root {
@@ -148,13 +149,16 @@ mod tests {
 
     #[test]
     fn only_some_word_classes_have_a_root() {
-        let headwords = Headwords::of(&[&["فقط", "هنأ", "ألي"]]);
+        let headwords = Headwords::of(&[&["فقط", "هنأ", "ألي", "طول", "يمن", "أمن"]]);
         for pos in ["noun", "verb", "adj", "noun_quant", "noun_prop"] {
             assert_eq!(found("فقط", pos, &headwords), "فقط", "{pos}");
             assert_eq!(found("هن#|HYW", pos, &headwords), "هنأ", "{pos}");
         }
         assert_eq!(found("فقط", "adv", &headwords), "فقط");
         assert_eq!(found("هن#|HYW", "adv", &headwords), "");
+        assert_eq!(found("ط#ل|W", "adv", &headwords), "طول");
+        assert_eq!(found("#من|Y", "adv", &headwords), "يمن");
+        assert_eq!(found("#من|YHW", "adv", &headwords), "");
         for pos in [
             "prep",
             "conj",
