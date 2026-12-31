@@ -13,10 +13,20 @@
 <p align="center">
   <a href="#set-up">Install on Linux</a> ·
   <a href="#anki">Set up Anki</a> ·
+  <a href="#video-integration">Video Integration</a> ·
   <a href="#commands">Commands</a> ·
   <a href="#settings">Settings</a> ·
   <a href="#data-and-licences">Data and licences</a>
 </p>
+
+**From an Arabic subtitle to an Anki card** · 56 seconds
+
+https://github.com/user-attachments/assets/8a10f536-b1a7-446c-8005-671c421ebe84
+
+In this demo, [mpvacious](https://github.com/Ajatt-Tools/mpvacious) sends subtitles from [mpv](https://mpv.io/)
+to [GoldenDict-ng](https://github.com/xiaoyifang/goldendict-ng). The lesson is from [أتقن العربية](https://www.youtube.com/watch?v=hZw_e2hPyJw).
+
+[Set up video integration](https://github.com/mandjelic/gd-arabic/wiki/Video-Integration)
 
 ## From a sentence to a card
 
@@ -344,7 +354,7 @@ lane_dictionary = "Lane"    # the dictionary that files a verb under "verb + ه"
 
 [anki]
 deck = "Arabic Mining"
-model = "Arabic Sentence"   # the note type; its field names are the next seven
+model = "Arabic Sentence"   # the next seven fields are used by GoldenDict
 word = "Word"               # an empty name means that the note type has no such field
 sentence = "Sentence"
 gloss = "Gloss"
@@ -367,6 +377,14 @@ gd-arabic does not use the system's Arabic spelling dictionary (`hunspell-ar`), 
 in GoldenDict's list of morphology dictionaries: it has no dictionary form for verbs or broken plurals and no roots, and
 in the Arabic group it adds wrong stems and "Spelling suggestions". The entry "Arabic (GDARABIC) Morphology" in the same
 list is gd-arabic's own link table.
+
+## Video Integration
+
+Video integration uses [mpvacious](https://github.com/Ajatt-Tools/mpvacious), an optional add-on for the [mpv video player](https://mpv.io/).
+Pause a video and send the current subtitle to GoldenDict. Click a word to see its dictionary form,
+root and meaning. If you use Anki, you can also add the spoken line and a still image to your card.
+
+[Set up video integration](https://github.com/mandjelic/gd-arabic/wiki/Video-Integration)
 
 ## Anki
 
@@ -407,6 +425,9 @@ changed since setup.
   the parts of the word and the dictionary text. The gloss stays off the GoldenDict panel. It comes from the
   morphology database, with “server” added for the plural `خوادم`. An embedded recording plays from the
   **Audio** field. The receiver skips remote audio links.
+- **Audio** is for word pronunciation, including Forvo recordings supplied by an external tool.
+  The optional **SentenceAudio** and **Thumbnail** appear below the sentence on the back.
+  gd-arabic leaves both empty. A card from a book shows no empty media sections.
 - The dictionary's **(+)** sends the preferred entries even if **Other meanings** is open. To save a particular
   passage, select it and press **Ctrl+Shift+N**. The **(+)** on the gd-arabic panel saves the reading without a
   dictionary definition.
@@ -444,7 +465,7 @@ what to do.
 | 3 | Continue normal routing for this request. |
 | 1 | Return the error from stderr to GoldenDict. |
 
-The built-in setup uses the seven standard fields in [settings](#settings). With an external router and
+GoldenDict exports to the seven fields in [settings](#settings). With an external router and
 a custom note type, you can rename those fields or omit optional ones by setting their names to `""`.
 Keep the word as the first field. The [templates](assets/anki/) and optional `create-notetype.py` script
 are provided for manual integrations.

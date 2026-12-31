@@ -28,7 +28,7 @@ sandbox after the isolation checks pass. There is no external router, saved prof
 `assets/anki` inside the test installation. GoldenDict reads the generated morphology folder directly.
 
 The test checks refusal while Anki is closed, conflicting ports and note types, an existing router,
-a dry run, creation of the deck and seven fields, backups, reruns and port changes. It clicks **(+)**
+a dry run, creation of the deck and nine fields, backups, reruns and port changes. It clicks **(+)**
 in GoldenDict and reads the saved notes and rendered cards back through AnkiConnect. It checks
 `الطلاب`, a manual selection under **Other meanings**, and `بِسْمِ` with its original marks.
 It closes GoldenDict, verifies the receiver has stopped and exports again after restarting.

@@ -20,7 +20,7 @@ fn between<'a>(text: &'a str, start: &str, end: &str) -> Vec<&'a str> {
 }
 
 /// The default names of the fields, in the order of the note type.
-fn fields() -> [String; 7] {
+fn fields() -> [String; 9] {
     let anki = Anki::default();
     [
         anki.word,
@@ -30,6 +30,8 @@ fn fields() -> [String; 7] {
         anki.root,
         anki.info,
         anki.audio,
+        "SentenceAudio".into(),
+        "Thumbnail".into(),
     ]
 }
 
@@ -108,4 +110,27 @@ fn the_script_makes_the_note_type_of_the_default_settings() {
     let name = Anki::default().model;
     let option = format!("\"--name\", default=\"{name}\"");
     assert!(script.contains(&option), "{option}");
+}
+
+#[test]
+fn mpvacious_uses_the_standard_note_fields() {
+    let profile = include_str!("../assets/mpvacious/gd-arabic.conf");
+    let settings: std::collections::BTreeMap<_, _> = profile
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once('='))
+        .collect();
+    let anki = Anki::default();
+    assert_eq!(settings["deck_name"], anki.deck);
+    assert_eq!(settings["model_name"], anki.model);
+    assert_eq!(settings["sentence_field"], anki.sentence);
+    assert_eq!(settings["audio_field"], "SentenceAudio");
+    assert_eq!(settings["image_field"], "Thumbnail");
+    for field in ["secondary_field", "miscinfo_field"] {
+        assert_eq!(settings[field], "");
+    }
+    assert_eq!(settings["autoclip_method"], "goldendict");
+    assert_eq!(settings["nuke_spaces"], "no");
+    assert_eq!(settings["enable_new_note_timer"], "no");
+    assert_eq!(settings["append_media"], "yes");
 }

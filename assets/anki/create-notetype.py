@@ -11,7 +11,7 @@ import pathlib
 import sys
 import urllib.request
 
-FIELDS = ["Word", "Sentence", "Gloss", "Definition", "Root", "Info", "Audio"]
+FIELDS = ["Word", "Sentence", "Gloss", "Definition", "Root", "Info", "Audio", "SentenceAudio", "Thumbnail"]
 
 
 def request(action, **params):
@@ -54,9 +54,12 @@ def main():
         fields = ask(options.url, request("modelFieldNames", modelName=options.name))
         print(f'There is a note type "{options.name}" already, and nothing was changed.')
         print(f"Its fields are: {', '.join(fields)}")
+        if fields == FIELDS[:7]:
+            print("Legacy note type. Add SentenceAudio and Thumbnail for video cards.")
+            return
         if fields != FIELDS:
             sys.exit(f"The Arabic card needs these instead: {', '.join(FIELDS)}")
-        print("These are the seven fields of the Arabic card.")
+        print("These are the nine fields of the Arabic card.")
 
 
 if __name__ == "__main__":

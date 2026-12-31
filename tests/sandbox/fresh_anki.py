@@ -17,7 +17,7 @@ PROGRAM = sys.argv[1]
 CONFIG = SB / "xdg/config/goldendict/config"
 DECK = "Arabic Mining"
 MODEL = "Arabic Sentence"
-FIELDS = ["Word", "Sentence", "Gloss", "Definition", "Root", "Info", "Audio"]
+FIELDS = ["Word", "Sentence", "Gloss", "Definition", "Root", "Info", "Audio", "SentenceAudio", "Thumbnail"]
 
 if (Path.cwd() != SB or Path.home() != SB / "home" or not os.getenv("GD_REAL_HOME")
         or Path(__file__).parent != Path("/tmp/harness") or not __debug__):
@@ -144,7 +144,8 @@ def export():
         assert fields["Sentence"] in card["question"] and fields["Sentence"] in card["answer"]
         assert fields["Root"] and fields["Root"] in card["answer"]
         assert fields["Definition"] and fields["Definition"] in card["answer"]
-        assert fields["Definition"] not in card["question"] and fields["Audio"] == ""
+        assert fields["Definition"] not in card["question"]
+        assert all(fields[key] == "" for key in ("Audio", "SentenceAudio", "Thumbnail"))
         return fields
 
     fields = send("GATE-W2")

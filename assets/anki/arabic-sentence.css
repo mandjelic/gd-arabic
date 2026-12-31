@@ -22,6 +22,8 @@
   position: relative; z-index: -1; /* behind the text: the box reaches into the line above and would hide low vowel marks there */
 }
 .word { font-size: 42px; line-height: 1.7; margin-top: 6px; }
+.sentence-audio { margin-bottom: 8px; }
+.thumbnail img { display: block; margin: 8px auto; max-width: min(100%, 400px); height: auto; }
 .word .audio { font-size: 20px; }
 .gloss { font-size: 22px; }
 .root { font-size: 26px; line-height: 1.6; color: #555; margin-top: 4px; }
