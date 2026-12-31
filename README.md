@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="#install-on-linux">Install on Linux</a> ·
+  <a href="#install">Install</a> ·
   <a href="#anki">Set up Anki</a> ·
   <a href="#video-integration">Video Integration</a> ·
   <a href="#commands">Commands</a> ·
@@ -19,30 +19,43 @@
   <a href="#data-and-licences">Data and licences</a>
 </p>
 
-## Install on Linux
+## Install
 
-You need GoldenDict-ng, your own Arabic dictionaries, Bash, `curl` and `unzip`. Anki is optional.
+Start with [GoldenDict-ng](https://github.com/xiaoyifang/goldendict-ng) and your own Arabic dictionaries.
+Anki is optional. Choose a package from [GitHub Releases](https://github.com/mandjelic/gd-arabic/releases).
 
-1. Open [GitHub Releases](https://github.com/mandjelic/gd-arabic/releases) and download
-   **gd-arabic-linux-x86_64.tar.gz** for most PCs or **gd-arabic-linux-aarch64.tar.gz** for ARM64.
-   Run `uname -m` if you're unsure. If there is no package yet, use the source option below.
-2. Extract the archive and open a terminal in the extracted `gd-arabic` folder. Run
+| System | Download | What to do |
+|---|---|---|
+| Windows 10 (1809+) or 11, x64 | `gd-arabic-windows-x86_64-setup.exe` | Run the installer, then follow the [Windows instructions](packaging/Windows.txt). |
+| Linux, most PCs | `gd-arabic-linux-x86_64.tar.gz` | Extract it and run `bash install.sh` in the extracted folder. |
+| Linux, ARM64 | `gd-arabic-linux-aarch64.tar.gz` | Extract it and run `bash install.sh` in the extracted folder. |
+| Nix on Linux | [Use the flake](#nix) | Install the package and run `gd-arabic-setup`. |
 
-   ```sh
-   bash install.sh
-   ```
+The installers download and verify the [Arabic database](#data-and-licences) and build the offline index.
+They leave your GoldenDict and Anki settings alone. Quit GoldenDict before upgrading. Existing databases
+and local `src/roots.tsv` files are reused. After upgrading, run `gd-arabic links && gd-arabic doctor`.
 
-3. Follow [Connect GoldenDict](#connect-goldendict) to add your dictionaries and enable clickable words.
+**Linux** — Use `uname -m` to identify your CPU. The archive includes a compiled program. You need Bash,
+curl, unzip and coreutils. The installer writes to `~/.local/bin`. If it prints a PATH command, run it
+in the same terminal. Continue with [Connect GoldenDict](#connect-goldendict).
 
-The installer puts the program in `~/.local/bin`, downloads and verifies the [Arabic database](#data-and-licences)
-and builds the offline index. It needs no sudo or Rust for a release package. It leaves GoldenDict and Anki
-settings alone. If the installer prints an `export PATH` command, run it in the same terminal before continuing.
+**Standalone binaries** — For an existing setup, download the file for your CPU without
+`.tar.gz` or `-setup.exe`. Rename it to `gd-arabic` (Windows: `gd-arabic.exe`) and on Linux run
+`chmod +x gd-arabic`. These files contain only the program. For source builds or manual data setup,
+see [Set-up](#set-up).
 
-**From source** — With a current Rust toolchain, run `bash install.sh` in the repository root.
-It builds the program first. For custom data locations or local root evidence, see [manual setup](#set-up).
+### Nix
 
-**Upgrading** — Quit GoldenDict and run the installer from the new archive. It reuses the database and
-any `src/roots.tsv` in your data folder. Run `gd-arabic links && gd-arabic doctor` before reopening GoldenDict.
+With flakes enabled on x86-64 or ARM64 Linux, run
+
+```sh
+nix profile install github:mandjelic/gd-arabic
+gd-arabic-setup
+```
+
+Use `nix profile install .` to install from a local checkout instead. The setup command builds the
+database in your user data folder. Follow [Connect GoldenDict](#connect-goldendict) and use the
+path from `command -v gd-arabic` for the program so it follows profile upgrades.
 
 ## Demo
 
@@ -433,7 +446,8 @@ templates are built into `gd-arabic`. You need no separate router, service, Pyth
    gd-arabic setup-anki
    ```
 
-4. Reopen GoldenDict and choose the **Arabic** group. Look up `ذهب الطلاب إلى المكتبة`, click `الطلاب`,
+4. On Windows, open **Start → gd-arabic → Anki receiver** and keep the window open.
+   Reopen GoldenDict and choose the **Arabic** group. Look up `ذهب الطلاب إلى المكتبة`, click `الطلاب`,
    then click **(+)** beside the dictionary entry you want. Open **Arabic Mining** in Anki to check your first card.
 
 The command creates the **Arabic Sentence** note type and **Arabic Mining** deck if needed. It checks an existing
@@ -469,8 +483,9 @@ when the dictionary puts the Arabic headword first.
 
 ### How the receiver works
 
-The first Arabic lookup starts a local copy of `gd-arabic` for GoldenDict's **(+)** button. It stops when
-GoldenDict quits. It accepts Arabic cards and GoldenDict's Anki search on `127.0.0.1:8767`. It talks to
+On Linux, the first Arabic lookup starts a local copy of `gd-arabic` for GoldenDict's **(+)** button. It stops when
+GoldenDict quits. On Windows, open the Anki receiver shortcut for each session and close its window
+when finished. On both systems the receiver accepts Arabic cards and GoldenDict's Anki search on `127.0.0.1:8767`. It talks to
 AnkiConnect on `127.0.0.1:8765` with AnkiConnect's default settings. It checks the open profile on each
 export, so make sure the right profile is active. It does not queue or retry failed sends.
 
@@ -478,7 +493,7 @@ If an export fails, check that Anki is open, run `gd-arabic doctor` to check the
 run `gd-arabic setup-anki --dry-run` with GoldenDict closed to check AnkiConnect. If port 8767 is taken,
 choose a free port with `gd-arabic setup-anki --listen-port 8877`. If you changed AnkiConnect's own port,
 set `connect_port` in `config.toml` to match it. Keep the two ports distinct. Restart GoldenDict after
-changing these settings. The receiver uses Linux process descriptors and requires Linux 5.3 or newer.
+changing these settings. Automatic startup on Linux requires kernel 5.3 or newer.
 
 ### Existing multilingual router
 
@@ -517,10 +532,10 @@ The [sandbox instructions](tests/sandbox/README.md)
 cover both the fresh Anki profile and an existing multilingual router. They exercise GoldenDict's real **(+)**
 button without contacting your desktop collection.
 
-### Linux packages
+### Release packages
 
-GitHub Actions tests both CPU architectures on pull requests and pushes to `main`. Each build
-produces an archive and a SHA-256 checksum. To test a package locally on Linux, run
+GitHub Actions builds Linux musl binaries on both CPU architectures, tests the Nix package on x86-64
+and runs the Inno Setup installer on Windows x64. Release downloads include SHA-256 checksums. To test a package locally on Linux, run
 
 ```sh
 cargo build --locked --release
@@ -530,7 +545,7 @@ bash tests/install.sh
 
 The install test downloads the real database into a temporary home and repeats the install offline.
 To prepare a release, push a tag matching the Cargo version (for example, `v0.1.0`).
-After both builds pass, review the draft in GitHub Releases and publish it.
+After all jobs pass, review the draft in GitHub Releases and publish it.
 
 ## Data and licences
 

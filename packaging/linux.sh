@@ -16,18 +16,20 @@ if [[ -f $config ]] && grep -Eq '^[[:space:]]*data_dir[[:space:]]*=' "$config"; 
     exit 1
 fi
 
-if [[ -f Cargo.toml ]]; then
-    cargo build --release --locked --target-dir target
-    binary=target/release/gd-arabic
+mkdir -p "$src"
+if [[ ${1:-} == --data-only ]]; then
+    binary=$(command -v gd-arabic)
+    stage=$(mktemp -d "$src/.setup.XXXXXXXX")
 else
-    binary=./gd-arabic
+    mkdir -p "$bin"
+    stage=$(mktemp -d "$bin/.gd-arabic.XXXXXXXX")
+    binary="$stage/gd-arabic"
+fi
+trap 'rm -rf -- "$stage"' EXIT
+if [[ ${1:-} != --data-only ]]; then
+    install -m755 ./gd-arabic "$binary"
 fi
 "$binary" --version
-
-mkdir -p "$bin" "$src"
-stage=$(mktemp -d "$bin/.gd-arabic.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
-install -m755 "$binary" "$stage/gd-arabic"
 if [[ ! -f $src/morphology.db ]]; then
     for tool in curl unzip sha256sum; do
         command -v "$tool" >/dev/null || { echo "Install $tool and try again." >&2; exit 1; }
@@ -51,15 +53,22 @@ args=(build-data --db "$src/morphology.db")
 if [[ -f $src/roots.tsv ]]; then
     args+=(--root-evidence "$src/roots.tsv")
 fi
-"$stage/gd-arabic" "${args[@]}"
-mv -fT "$stage/gd-arabic" "$bin/gd-arabic"
-echo "Installed $bin/gd-arabic"
-if [[ :$PATH: != *":$bin:"* ]]; then
-    echo 'For this terminal, run: export PATH="$HOME/.local/bin:$PATH"'
+"$binary" "${args[@]}"
+if [[ ${1:-} != --data-only ]]; then
+    mv -fT "$stage/gd-arabic" "$bin/gd-arabic"
+    echo "Installed $bin/gd-arabic"
+    if [[ :$PATH: != *":$bin:"* ]]; then
+        echo 'For this terminal, run: export PATH="$HOME/.local/bin:$PATH"'
+    fi
+    binary="$bin/gd-arabic"
 fi
 if [[ -f $data/headwords.idx ]]; then
     echo 'Quit GoldenDict, then run gd-arabic links && gd-arabic doctor'
 else
     echo 'Next, add your dictionaries to the Arabic group in GoldenDict. Follow step 3 in README.md.'
-    echo "GoldenDict program command: $bin/gd-arabic --word %GDWORD% --sentence %GDSEARCH%"
+    if [[ ${1:-} == --data-only ]]; then
+        echo 'Run command -v gd-arabic in your shell for the GoldenDict program path.'
+    else
+        echo "GoldenDict program command: \"$binary\" --word %GDWORD% --sentence %GDSEARCH%"
+    fi
 fi

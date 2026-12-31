@@ -1,0 +1,116 @@
+name: Packages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked
+        env:
+          GD_ARABIC_TEST_DATA: ''
+      - name: Build portable Linux binary
+        run: |
+          rustup target add "$TARGET"
+          cargo build --locked --release --target "$TARGET"
+          binary="target/$TARGET/release/gd-arabic"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=$("$binary" --version)
+            test "$GITHUB_REF_NAME" = "v${version#gd-arabic }"
+          fi
+          bash .github/package.sh "$binary"
+      - name: Check fresh install and offline upgrade
+        run: bash tests/install.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo build --locked --release
+      - name: Build installer and check installed program
+        shell: pwsh
+        run: |
+          $version = (./target/release/gd-arabic.exe --version).Split(' ')[1]
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --yes --no-progress
+          }
+          & $compiler "/DVersion=$version" packaging/windows.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed" }
+          $setup = Resolve-Path dist/gd-arabic-windows-x86_64-setup.exe
+          $install = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=setup.log' -Wait -PassThru
+          if ($install.ExitCode) { Get-Content setup.log; throw "Installation failed" }
+          $exe = "$env:LOCALAPPDATA\Programs\gd-arabic\gd-arabic.exe"
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+          $result = & $exe analyze الطلاب
+          if ($LASTEXITCODE -or !($result -match 'طالب')) { throw "Analysis failed" }
+          Copy-Item $exe dist/gd-arabic-windows-x86_64.exe
+          Get-ChildItem dist/*.exe | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Set-Content "$($_.FullName).sha256" -Encoding ascii
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows-x86_64
+          path: dist/*
+          if-no-files-found: error
+
+  nix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - run: |
+          nix build --no-update-lock-file
+          result/bin/gd-arabic --version
+          result/bin/gd-arabic-setup
+          result/bin/gd-arabic analyze الطلاب | grep 'طالب'
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build, windows, nix]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+      - name: Prepare release for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --generate-notes --title "gd-arabic $GITHUB_REF_NAME" \
+            --notes 'Windows users can run the x86_64 setup.exe. On Linux, extract the .tar.gz for your CPU and run `bash install.sh` inside the folder. Standalone binaries require separate database setup. See the README for Nix and GoldenDict instructions.'

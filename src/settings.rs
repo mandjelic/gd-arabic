@@ -151,8 +151,17 @@ fn load_with(
             .filter(|path| path.is_absolute())
             .or_else(|| Some(home.as_ref()?.join(in_home)))
     };
+    #[cfg(windows)]
+    let (config_home, data_home, cache_home) = (
+        folder("APPDATA", "AppData/Roaming"),
+        folder("LOCALAPPDATA", "AppData/Local"),
+        folder("APPDATA", "AppData/Roaming"),
+    );
+    #[cfg(not(windows))]
     let config_home = folder("XDG_CONFIG_HOME", ".config");
+    #[cfg(not(windows))]
     let data_home = folder("XDG_DATA_HOME", ".local/share");
+    #[cfg(not(windows))]
     let cache_home = folder("XDG_CACHE_HOME", ".cache");
 
     let config_file = path_or(options.config_file, &config_home, "gd-arabic/config.toml")?;

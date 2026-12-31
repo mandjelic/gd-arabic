@@ -245,11 +245,11 @@ impl Arguments {
 /// Runs the program with the arguments that it was started with.
 pub fn run() -> ExitCode {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--anki-receiver")) {
-        return if anki::serve().is_ok() {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
-        };
+        if let Err(error) = anki::serve() {
+            complain(&error);
+            return ExitCode::FAILURE;
+        }
+        return ExitCode::SUCCESS;
     }
     let mut arguments = Arguments::default();
     let read = arguments
@@ -780,7 +780,9 @@ fn lookup(arguments: Arguments) -> Result<String, String> {
     let morph = Morph::open(&data_dir.join(morph::FILE_NAME))?;
     let headwords = Headwords::open(&data_dir.join(headwords::FILE_NAME))?;
     let sentence = Sentence::new(&morph, &headwords, sentence, MAX_WORDS);
+    #[cfg_attr(windows, allow(unused_mut))]
     let mut page = render::page(&sentence, &word);
+    #[cfg(target_os = "linux")]
     if let Err(message) = anki::start(&settings) {
         page.push_str(&format!(
             "<div class=\"gda-error\">gd-arabic Anki: {}</div>\n",

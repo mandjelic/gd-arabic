@@ -13,7 +13,9 @@ mod http;
 mod receiver;
 mod setup;
 
-pub(crate) use receiver::{serve, start};
+pub(crate) use receiver::serve;
+#[cfg(target_os = "linux")]
+pub(crate) use receiver::start;
 pub(crate) use setup::{receiver_port, setup};
 
 use std::collections::HashMap;

@@ -4,7 +4,12 @@ set -euo pipefail
 archive="gd-arabic-linux-$(uname -m).tar.gz"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-(cd dist && sha256sum -c "$archive.sha256" && tar -xzf "$archive" -C "$work")
+(
+    cd dist
+    sha256sum -c "$archive.sha256" "${archive%.tar.gz}.sha256"
+    tar -xzf "$archive" -C "$work"
+    cmp "${archive%.tar.gz}" "$work/gd-arabic/gd-arabic"
+)
 cd "$work"
 export HOME="$work/new user"
 unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME
