@@ -71,12 +71,7 @@ fn goldendict(owner: &OwnedHandle) -> Option<u32> {
         }
         let image = String::from_utf16_lossy(&path[..len as usize]);
         let name = std::path::Path::new(&image).file_name()?.to_str()?;
-        if name.eq_ignore_ascii_case("goldendict.exe")
-            || name.eq_ignore_ascii_case("goldendict-ng.exe")
-        {
-            return Some(GetProcessId(handle));
-        }
-        None
+        is_goldendict(name).then(|| GetProcessId(handle))
     }
 }
 
@@ -147,7 +142,10 @@ pub(crate) fn start(settings: &Settings) -> Result<(), String> {
         // Two lookups can launch together. A child losing the bind race
         // may exit before the winner has answered its first request.
         let exited = child.try_wait().map_err(|e| e.to_string())?.is_some();
-        let Err(error) = ready(Duration::from_millis(300)) else {
+        // Windows retries a refused connection instead of failing at once.
+        // Poll in short attempts while the child is still starting up.
+        let timeout = Duration::from_millis(if exited { 300 } else { 50 });
+        let Err(error) = ready(timeout) else {
             return Ok(());
         };
         if exited || Instant::now() >= deadline {
@@ -180,8 +178,7 @@ pub(crate) fn serve() -> Result<(), String> {
         (Options::default(), None, MANUAL)
     };
     let settings = Settings::load(options)?;
-    let config = Config::read(&settings.gd_config)?;
-    let port = setup::receiver_port(&settings.anki, &config.anki)?
+    let port = setup::receiver_port(&settings.anki, &Config::read(&settings.gd_config)?.anki)?
         .ok_or("Run gd-arabic setup-anki first.")?;
     let address = http::address(port);
     let listener = TcpListener::bind(address).map_err(|e| e.to_string())?;

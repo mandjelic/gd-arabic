@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
 
 use roxmltree::{Document, Node};
@@ -13,11 +13,13 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
 use super::{
-    config::{append, unique, Config, Dictionary, Hunspell},
+    config::{append, unique, Config, Dictionary, Hunspell, Program},
     dictid, hwcache,
 };
 use crate::{
-    anki, doctor, headwords, links, morph,
+    anki,
+    container::temporary,
+    doctor, headwords, links, morph,
     settings::Settings,
     text::{has_arabic, html_escape as escape},
 };
@@ -45,15 +47,7 @@ fn closed() -> Result<(), String> {
             return Err("Cannot check running programs".into());
         }
         String::from_utf8_lossy(&output.stdout).lines().any(|line| {
-            matches!(
-                line.split(',')
-                    .next()
-                    .unwrap_or("")
-                    .trim_matches('"')
-                    .to_ascii_lowercase()
-                    .as_str(),
-                "goldendict.exe" | "goldendict-ng.exe"
-            )
+            super::is_goldendict(line.split(',').next().unwrap_or("").trim_matches('"'))
         })
     };
     if running {
@@ -152,9 +146,7 @@ fn discover(root: Node, config: &Config, settings: &Settings) -> Result<Vec<Dict
         if id.len() != 32
             || !id.bytes().all(|c| c.is_ascii_hexdigit())
             || !seen.insert(id.to_owned())
-            || config.inactive.iter().any(|x| x == id)
-            || config.online_ids.iter().any(|x| x == id)
-            || config.programs.iter().any(|p| p.id == id)
+            || config.is_excluded(id)
         {
             continue;
         }
@@ -162,11 +154,9 @@ fn discover(root: Node, config: &Config, settings: &Settings) -> Result<Vec<Dict
         if !path.is_file() {
             continue;
         }
-        let Ok(bytes) = fs::read(&path) else {
-            eprintln!("Skipping an unreadable headword cache: {}", path.display());
-            continue;
-        };
-        let Ok(cache) = hwcache::HwCache::parse(&bytes) else {
+        let bytes = fs::read(&path).ok();
+        let cache = bytes.as_deref().map(hwcache::HwCache::parse);
+        let Some(Ok(cache)) = cache else {
             eprintln!("Skipping an unreadable headword cache: {}", path.display());
             continue;
         };
@@ -296,8 +286,7 @@ fn member(name: &str, id: &str) -> String {
 fn edit(
     xml: &str,
     settings: &Settings,
-    found: &[Dictionary],
-    chosen: &[usize],
+    chosen: &[&Dictionary],
     binary: &Path,
     preferences: bool,
 ) -> Result<String, String> {
@@ -318,7 +307,7 @@ fn edit(
 
         let existing = Path::new(&path);
         if existing != folder {
-            for file in [links::AFF_FILE, links::DIC_FILE] {
+            for file in links::FILES {
                 let link = existing.join(file);
                 let target = folder.join(file);
                 if fs::read_link(&link).ok().as_ref() != Some(&target)
@@ -342,21 +331,20 @@ fn edit(
         .unwrap_or_else(|| "<hunspell/>".into());
     let hd = Document::parse(&hun).map_err(|_| "Invalid morphology settings")?;
     let h = hd.root_element();
-    if let Some(attr) = h.attribute_node("dictionariesPath") {
-        hun.replace_range(attr.range_value(), &escape(&path));
+    let attr = h
+        .attribute_node("dictionariesPath")
+        .map(|a| a.range_value());
+    // Edit from back to front, so that the place of the attribute stays valid.
+    if !cfg.hunspell.enabled.iter().any(|s| s == links::NAME) {
+        hun = append(&hun, h, &format!("<enabled>{}</enabled>\n ", links::NAME))?;
+    }
+    if let Some(attr) = attr {
+        hun.replace_range(attr, &escape(&path));
     } else {
         hun.insert_str(
             "<hunspell".len(),
             &format!(r#" dictionariesPath="{}""#, escape(&path)),
         );
-    }
-    if !cfg.hunspell.enabled.iter().any(|s| s == links::NAME) {
-        let hd = Document::parse(&hun).map_err(|_| "Invalid morphology settings")?;
-        hun = append(
-            &hun,
-            hd.root_element(),
-            &format!("<enabled>{}</enabled>\n ", links::NAME),
-        )?;
     }
     let mut result = HUNSPELL.put(xml, &hun)?;
     let existing = PROGRAM.get(root)?;
@@ -378,10 +366,9 @@ fn edit(
         .groups
         .iter()
         .any(|g| g.name != settings.group && g.dictionaries.iter().any(|m| m.id == id))
-        && !cfg
-            .programs
-            .iter()
-            .any(|p| p.id == id && p.enabled && p.kind == 2 && p.command_line == command)
+        && !cfg.programs.iter().any(|p| {
+            p.id == id && p.enabled && p.kind == Program::HTML && p.command_line == command
+        })
     {
         return Err(
             "Another group uses this program. Keeping its existing command unchanged.".into(),
@@ -389,17 +376,16 @@ fn edit(
     }
     if let Some(n) = existing {
         let previous = n.attribute("commandLine").unwrap_or("");
-        if !previous.contains("gd-arabic")
-            || !previous.ends_with("--word %GDWORD% --sentence %GDSEARCH%")
-        {
+        if !previous.contains("gd-arabic") || !previous.ends_with(doctor::LOOKUP_ARGS) {
             return Err("Another program is named gd-arabic. Rename it before setup.".into());
         }
     }
     let icon = existing.and_then(|n| n.attribute("icon")).unwrap_or("");
     let program = format!(
-        r#"<program name="gd-arabic" id="{}" commandLine="{}" enabled="1" type="2" icon="{}"/>"#,
+        r#"<program name="gd-arabic" id="{}" commandLine="{}" enabled="1" type="{}" icon="{}"/>"#,
         escape(id),
         escape(&command),
+        Program::HTML,
         escape(icon)
     );
     result = PROGRAM.put(&result, &program)?;
@@ -433,15 +419,13 @@ fn edit(
             escape(&settings.group)
         )
     };
-    for &i in chosen {
-        if !cfg
-            .group(&settings.group)
-            .is_some_and(|g| g.dictionaries.iter().any(|d| d.id == found[i].id))
-        {
-            entries.push_str(&member(&found[i].name, &found[i].id));
+    let old_group = cfg.group(&settings.group);
+    for new in chosen {
+        if !old_group.is_some_and(|g| g.dictionaries.iter().any(|d| d.id == new.id)) {
+            entries.push_str(&member(&new.name, &new.id));
         }
     }
-    entries.push_str(&member("Arabic (GDARABIC) Morphology", &table));
+    entries.push_str(&member(links::TITLE, &table));
     let gd = Document::parse(&group).map_err(|_| "Invalid group settings")?;
     if let Some(muted) = unique(gd.root_element(), "mutedDictionaries")? {
         group.insert_str(muted.range().start, &entries);
@@ -577,13 +561,9 @@ impl Change {
     fn new(path: &Path, bytes: &[u8]) -> io::Result<Self> {
         let dir = path.parent().unwrap();
         fs::create_dir_all(dir)?;
-        let mut next = NamedTempFile::new_in(dir)?;
-        next.write_all(bytes)?;
-        next.as_file().sync_all()?;
+        let next = temporary(dir, bytes)?;
         let old = if path.try_exists()? {
-            let mut saved = NamedTempFile::new_in(dir)?;
-            io::copy(&mut fs::File::open(path)?, &mut saved)?;
-            Some(saved)
+            Some(temporary(dir, &fs::read(path)?)?)
         } else {
             None
         };
@@ -675,6 +655,7 @@ pub(crate) fn run(
         return Err("Use --dry-run to preview, then --yes to apply without prompting.".into());
     }
     let chosen = select(&found, names, interactive, defaults)?;
+    let chosen: Vec<_> = chosen.into_iter().map(|i| &found[i]).collect();
     if chosen.is_empty() {
         return Err("No Arabic dictionaries selected. Choose one with --dictionary NAME.".into());
     }
@@ -705,14 +686,14 @@ pub(crate) fn run(
         .map(PathBuf::from)
         .filter(|p| p.is_absolute() && p.canonicalize().ok().as_ref() == Some(&binary))
         .unwrap_or(binary);
-    let mut updated = edit(&xml, settings, &found, &chosen, &binary, preferences)?;
+    let mut updated = edit(&xml, settings, &chosen, &binary, preferences)?;
     println!(
         "{} group '{}', keep existing members, add gd-arabic first and Arabic morphology last.",
         if group.is_some() { "Update" } else { "Create" },
         settings.group
     );
-    for &i in &chosen {
-        println!("  Include {}", found[i].name);
+    for dictionary in &chosen {
+        println!("  Include {}", dictionary.name);
     }
     if preferences {
         println!("Global search for all languages: ignore punctuation and respect diacritics.");
@@ -730,13 +711,16 @@ pub(crate) fn run(
         Some(b) => b.restore(&xml)?,
         None => xml.clone(),
     };
+    let mut anki_port = None;
     if with_anki {
         if !settings.anki.router_file.is_empty() {
             return Err(
                 "Keeping your external Anki router. Use setup-anki --collection-only.".into(),
             );
         }
-        anki::validate_settings(&updated, &settings.anki, None)?;
+        let (connected, port) = anki::edit_settings(&updated, &settings.anki, None)?;
+        updated = connected;
+        anki_port = Some(port);
     }
     if dry {
         return Ok(());
@@ -747,8 +731,7 @@ pub(crate) fn run(
     let io = |e: io::Error| e.to_string();
     let stage = tempfile::tempdir_in(path.parent().unwrap()).map_err(io)?;
     let config = stage.path().join("config");
-    let mut private = NamedTempFile::new_in(stage.path()).map_err(io)?;
-    private.write_all(updated.as_bytes()).map_err(io)?;
+    let private = temporary(stage.path(), updated.as_bytes()).map_err(io)?;
     drop(private.persist(&config).map_err(|e| io(e.error))?);
     let index = stage.path().join(headwords::FILE_NAME);
     let report = headwords::build(&config, &settings.gd_index_dir, &settings.group, &index)?;
@@ -778,11 +761,10 @@ pub(crate) fn run(
             .map_err(io)?,
         );
     }
-    if with_anki {
-        let mut tmp = settings.clone();
-        tmp.gd_config = config.clone();
-        anki::setup(&tmp, false, false, None)?;
-        updated = read(&config)?;
+    if let Some(port) = anki_port {
+        // Do not change Anki when `commit` would refuse.
+        closed()?;
+        anki::prepare(&settings.anki, port, false)?;
     }
     if updated != xml {
         let backup = Backup {
@@ -830,8 +812,7 @@ mod tests {
         edit(
             xml,
             settings,
-            &found,
-            &[0],
+            &[&found[0]],
             Path::new("/a b/gd-arabic"),
             preferences,
         )

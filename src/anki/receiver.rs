@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::{card, collection, fill_in, http, setup, Sent};
 use crate::cli::catch_panic;
-use crate::gd::config::Config;
+use crate::gd::{config::Config, is_goldendict};
 use crate::settings::Settings;
 use crate::text::{has_arabic, html_escape};
 
@@ -48,15 +48,15 @@ mod linux {
     use std::process::{Command, Stdio};
     use std::time::Duration;
 
-    fn is_goldendict(pid: Pid) -> bool {
+    fn runs_goldendict(pid: Pid) -> bool {
         fs::read_to_string(format!("/proc/{}/comm", pid.as_raw_nonzero()))
-            .is_ok_and(|s| matches!(s.trim(), "goldendict" | "goldendict-ng"))
+            .is_ok_and(|s| is_goldendict(s.trim()))
     }
 
     /// Returning the page must not wait for Anki. Bind before spawning, so an
     /// immediate click can queue even while the new process is starting up.
     pub(crate) fn start(settings: &Settings) -> Result<(), String> {
-        let Some(parent) = getppid().filter(|&pid| is_goldendict(pid)) else {
+        let Some(parent) = getppid().filter(|&pid| runs_goldendict(pid)) else {
             return Ok(());
         };
         let Some(port) = lookup_port(settings)? else {
@@ -103,7 +103,7 @@ mod linux {
             .and_then(Pid::from_raw)
             .ok_or("missing GoldenDict process")?;
         let lifetime = pidfd_open(pid, PidfdFlags::empty()).map_err(|e| e.to_string())?;
-        if !is_goldendict(pid) {
+        if !runs_goldendict(pid) {
             return Err("GoldenDict has exited".into());
         }
         let settings = Settings::load(Options {
@@ -111,9 +111,8 @@ mod linux {
             data_dir: Some(args.next().ok_or("missing data folder")?.into()),
             ..Options::default()
         })?;
-        let config = Config::read(&settings.gd_config)?;
-        let port =
-            setup::receiver_port(&settings.anki, &config.anki)?.ok_or("receiver disabled")?;
+        let port = setup::receiver_port(&settings.anki, &Config::read(&settings.gd_config)?.anki)?
+            .ok_or("receiver disabled")?;
         let listener = TcpListener::from(
             io::stdin()
                 .as_fd()

@@ -398,6 +398,11 @@ pub fn headword_list(headwords: &[&str]) -> Vec<u8> {
     [b"GDBTHDW0", &numbers.concat()[..], &strings, &table].concat()
 }
 
+/// The headword list of the dictionary whose id is this digit 32 times.
+pub fn list_file(index: &Path, digit: &str) -> PathBuf {
+    index.join(format!("{}_HW_x", digit.repeat(32)))
+}
+
 /// The folders of a person who has GoldenDict with the settings `GD_CONFIG`. Of the group Arabic it has
 /// indexed the dictionaries A, B and C, of the other group nothing.
 pub fn home_with_goldendict() -> TempDir {
@@ -413,8 +418,7 @@ pub fn home_with_goldendict() -> TempDir {
         ("b", &["كتاب", "ك ت ب", "على كل حال"]),
         ("c", &["0 ك ت ب", "0 أ خ ط ب و ط", "book", "library"]),
     ] {
-        let list = index.join(format!("{}_HW_x", digit.repeat(32)));
-        fs::write(list, headword_list(headwords)).unwrap();
+        fs::write(list_file(&index, digit), headword_list(headwords)).unwrap();
     }
     home
 }

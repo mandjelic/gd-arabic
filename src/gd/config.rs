@@ -164,6 +164,14 @@ impl Config {
         format!("{} has no group \"{name}\"; {groups}", file.display())
     }
 
+    /// Whether this is the id of an inactive dictionary, a program or an online dictionary. None of them
+    /// can have a headword list that counts.
+    pub(crate) fn is_excluded(&self, id: &str) -> bool {
+        self.inactive.iter().any(|inactive| inactive == id)
+            || self.programs.iter().any(|program| program.id == id)
+            || self.online_ids.iter().any(|online| online == id)
+    }
+
     /// The dictionaries of a group that can have a headword list, in the order of the group. Left out
     /// are the inactive ones, the programs, the online dictionaries and the morphology dictionaries.
     /// A few other kinds have no headword list either (Forvo, voices, Lingua, transliterations), but
@@ -176,17 +184,17 @@ impl Config {
     pub fn members(&self, group: &str) -> Option<Vec<&Dictionary>> {
         let group = self.group(group)?;
         let morphology: Vec<String> = self.hunspell.ids().collect();
-        let is_left_out = |id: &String| {
-            self.inactive.contains(id)
-                || self.programs.iter().any(|program| program.id == *id)
-                || self.online_ids.contains(id)
-                || morphology.contains(id)
-        };
+        let is_left_out = |id: &String| self.is_excluded(id) || morphology.contains(id);
         let mut seen = HashSet::new();
         let members = group.dictionaries.iter();
         let members = members.filter(|member| !is_left_out(&member.id) && seen.insert(&member.id));
         Some(members.collect())
     }
+}
+
+impl Program {
+    /// The number of the type Html (GoldenDict-ng 26.11.3, src/config.hh).
+    pub(crate) const HTML: i32 = 2;
 }
 
 impl Hunspell {

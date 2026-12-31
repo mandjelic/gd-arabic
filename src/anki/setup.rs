@@ -4,14 +4,14 @@
 //! separate configuration file or edits to an external router are needed.
 
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 
 use roxmltree::{Document, Node};
-use tempfile::NamedTempFile;
 
 use super::{collection, http};
+use crate::container::temporary;
 use crate::doctor::goldendict_start;
 use crate::gd::config::{append, unique, AnkiConnect};
 use crate::settings::{Anki, Settings};
@@ -122,12 +122,7 @@ pub(crate) fn edit(
 
 fn save(path: &Path, original: &str, updated: &str) -> Result<PathBuf, String> {
     let io_error = |e: std::io::Error| format!("cannot save {}: {e}", path.display());
-    let temp = |contents: &str| -> std::io::Result<NamedTempFile> {
-        let mut file = NamedTempFile::new_in(path.parent().unwrap())?;
-        file.write_all(contents.as_bytes())?;
-        file.as_file().sync_all()?;
-        Ok(file)
-    };
+    let temp = |contents: &str| temporary(path.parent().unwrap(), contents.as_bytes());
     let replacement = temp(updated).map_err(io_error)?;
     let mut backup = temp(original).map_err(io_error)?;
     let mut name = path.as_os_str().to_os_string();
@@ -167,6 +162,22 @@ fn save(path: &Path, original: &str, updated: &str) -> Result<PathBuf, String> {
     Ok(name)
 }
 
+/// Prepare Anki while holding the receiver's port, so a port that is taken is
+/// reported before anything changes. The port is free again when the listener is dropped.
+pub(crate) fn prepare(
+    anki: &Anki,
+    port: u16,
+    dry_run: bool,
+) -> Result<(TcpListener, String), String> {
+    let address = http::address(port);
+    let reservation = TcpListener::bind(address).map_err(|error| {
+        format!(
+            "cannot listen on {address}: {error}. Quit GoldenDict or choose another --listen-port."
+        )
+    })?;
+    Ok((reservation, collection::prepare(anki, dry_run)?))
+}
+
 pub(crate) fn setup(
     settings: &Settings,
     dry_run: bool,
@@ -197,13 +208,8 @@ pub(crate) fn setup(
             "quit GoldenDict fully before setup-anki. It writes its settings on exit.".into(),
         );
     }
+    let (_reservation, mut report) = prepare(anki, port, dry_run)?;
     let address = http::address(port);
-    let _reservation = TcpListener::bind(address).map_err(|error| {
-        format!(
-            "cannot listen on {address}: {error}. Quit GoldenDict or choose another --listen-port."
-        )
-    })?;
-    let mut report = collection::prepare(anki, dry_run)?;
     if !changed {
         report.push_str(&format!("GoldenDict already uses gd-arabic at {address}\n"));
     } else if dry_run {

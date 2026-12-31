@@ -70,7 +70,7 @@ impl Folder {
     }
 
     fn list(&self, digit: &str) -> PathBuf {
-        self.path(&format!("index/{}_HW_x", digit.repeat(32)))
+        common::list_file(&self.path("index"), digit)
     }
 
     fn index(&self) -> PathBuf {

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Optional mpvacious setup. Record ownership separately from GoldenDict setup.
 mod player;
-use crate::settings::Settings;
+use crate::{container::temporary, settings::Settings};
 use serde::{Deserialize, Serialize};
 use std::{
     env, fs,
-    io::{self, IsTerminal, Write},
+    io::{self, IsTerminal},
     path::{Path, PathBuf},
 };
 
@@ -77,8 +77,7 @@ fn write(p: &Path, before: Option<&str>, after: Option<&str>) -> io::Result<()> 
         )));
     }
     if let Some(text) = after {
-        let mut f = tempfile::NamedTempFile::new_in(dir)?;
-        f.write_all(text.as_bytes())?;
+        let f = temporary(dir, text.as_bytes())?;
         if before.is_some() {
             f.persist(p)?;
         } else {
@@ -118,6 +117,7 @@ fn profile(s: &Settings) -> Result<String, String> {
 }
 
 fn register(old: Option<&str>, base: bool, activate: bool) -> Result<String, String> {
+    let fresh = !base && old.is_none();
     let text = old.unwrap_or_default();
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut out = String::new();
@@ -158,15 +158,15 @@ fn register(old: Option<&str>, base: bool, activate: bool) -> Result<String, Str
         out.push_str(eol)
     }
     if !profiles {
-        let names = if base || old.is_some() {
-            "subs2srs,subs2srs_english"
-        } else {
+        let names = if fresh {
             "subs2srs"
+        } else {
+            "subs2srs,subs2srs_english"
         };
         out.push_str(&format!("profiles={names},gd-arabic{eol}"))
     }
     if !active {
-        let name = if activate || (!base && old.is_none()) {
+        let name = if activate || fresh {
             "gd-arabic"
         } else {
             "subs2srs"
@@ -300,12 +300,8 @@ pub(crate) fn setup(s: &Settings, opts: Options, dry: bool, yes: bool) -> Result
     for p in &paths {
         println!("Add to Windows user PATH: {}", p.display())
     }
-    let generated = if existing.is_none() {
-        Some(profile(s)?)
-    } else {
-        None
-    };
-    if existing.is_none() {
+    let generated = existing.is_none().then(|| profile(s)).transpose()?;
+    if generated.is_some() {
         println!(
             "Create {} for {} / {}.",
             arabic.display(),
@@ -327,7 +323,7 @@ pub(crate) fn setup(s: &Settings, opts: Options, dry: bool, yes: bool) -> Result
     if dry {
         return Ok(());
     }
-    if !install && !change && existing.is_some() && paths.is_empty() {
+    if !install && !change && generated.is_none() && paths.is_empty() {
         println!("Already configured. Press a then p to cycle profiles.");
         return Ok(());
     }
@@ -344,7 +340,7 @@ pub(crate) fn setup(s: &Settings, opts: Options, dry: bool, yes: bool) -> Result
     } else {
         None
     };
-    if existing.is_none() {
+    if generated.is_some() {
         saved.profile = generated.clone()
     }
     if change {
@@ -367,12 +363,8 @@ pub(crate) fn setup(s: &Settings, opts: Options, dry: bool, yes: bool) -> Result
             fs::create_dir_all(plugin.parent().unwrap()).map_err(ioerr)?;
             fs::rename(src, &plugin).map_err(ioerr)?;
         }
-        if existing.is_none() {
-            write(&arabic, None, generated.as_deref()).map_err(ioerr)?
-        }
-        if change {
-            write(&list, old.as_deref(), Some(&new)).map_err(ioerr)?
-        }
+        write(&arabic, None, generated.as_deref()).map_err(ioerr)?;
+        write(&list, old.as_deref(), Some(&new)).map_err(ioerr)?;
         path_change("add", &paths)?;
         Ok(())
     };
