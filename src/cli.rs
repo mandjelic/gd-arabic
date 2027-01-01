@@ -303,6 +303,15 @@ impl Arguments {
     }
 }
 
+/// Check the effective lookup arguments without running the command or loading its settings.
+pub(crate) fn is_goldendict_lookup(args: Vec<String>) -> bool {
+    let mut parsed = Arguments::default();
+    parsed.read(lexopt::Parser::from_args(args)).is_ok()
+        && parsed.action == Action::Lookup
+        && parsed.word.as_deref() == Some("%GDWORD%")
+        && parsed.sentence.as_deref() == Some("%GDSEARCH%")
+}
+
 /// Runs the program with the arguments that it was started with.
 pub fn run() -> ExitCode {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--anki-receiver")) {

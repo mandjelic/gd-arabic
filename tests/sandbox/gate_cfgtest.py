@@ -15,6 +15,7 @@ import resource
 import shutil
 import subprocess
 import sys
+from unittest.mock import patch
 import xml.etree.ElementTree as ElementTree
 
 SCRIPT, CONFIG, FOLDER = (pathlib.Path(argument) for argument in sys.argv[1:])
@@ -249,7 +250,8 @@ def writes_that_fail():
 
 def concurrent_rehearsal():
     """Only a separate rehearsal which cannot see the desktop settings may stay open."""
-    isolated = runpy.run_path(str(SCRIPT))["isolated_rehearsal"]
+    installer = runpy.run_path(str(SCRIPT))
+    isolated = installer["isolated_rehearsal"]
     config = settings().resolve()
     proc = FOLDER / "simulated-process"
     (proc / "ns").mkdir(parents=True)
@@ -259,10 +261,18 @@ def concurrent_rehearsal():
     other.parent.mkdir(parents=True)
     other.write_bytes(config.read_bytes())
     results = {"same namespace blocks": not isolated(proc, config)}
+    comm = proc / "comm"
+    with patch.object(pathlib.Path, "glob", return_value=[comm]):
+        for name in ("goldendict", "goldendict-ng", "other"):
+            comm.write_text(name + "\n")
+            results[name] = installer["goldendict_runs"](config) == (name != "other")
     mount.unlink()
     results["unreadable namespace blocks"] = not isolated(proc, config)
     mount.touch()
     results["separate rehearsal allowed"] = isolated(proc, config)
+    comm.write_text("goldendict-ng\n")
+    with patch.object(pathlib.Path, "glob", return_value=[comm]):
+        results["separate goldendict-ng allowed"] = not installer["goldendict_runs"](config)
     results["same file blocks"] = not isolated(proc, other.resolve())
     (proc / "root" / config.parent.relative_to("/")).mkdir(parents=True)
     results["visible settings folder blocks"] = not isolated(proc, config)

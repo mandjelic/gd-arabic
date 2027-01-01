@@ -443,6 +443,31 @@ top of the group \"Arabic\" (Edit → Dictionaries → Groups)";
 }
 
 #[test]
+fn the_program_must_receive_both_lookup_placeholders() {
+    let set_up = SetUp::new();
+    let args = "--word %GDWORD% --sentence %GDSEARCH%";
+    for bad in [
+        "",
+        "--word %GDWORD%",
+        "--sentence %GDSEARCH%",
+        "--word %GDSEARCH% --sentence %GDWORD%",
+        "--word %GDWORD% --sentence %GDSEARCH% --sentence wrong",
+        "--help --word %GDWORD% --sentence %GDSEARCH%",
+        "--config &quot;--word %GDWORD%&quot; --sentence %GDSEARCH%",
+    ] {
+        let changes = set_up.changes_with(args, bad);
+        assert_eq!(changes.len(), 1, "{bad}: {changes:?}");
+        assert!(
+            changes[0].starts_with("FAIL  program:") && changes[0].contains(args),
+            "{bad}: {changes:?}"
+        );
+    }
+    let valid = r#"--sentence "%GDSEARCH%" --config "/my files/config.toml" --word=%GDWORD%"#;
+    let changes = set_up.changes_with(args, &html_escape(valid));
+    assert_eq!(changes, [GOOD[5].replace(args, valid)]);
+}
+
+#[test]
 fn the_entry_of_the_program_is_not_used() {
     let set_up = SetUp::new();
     let html = "enabled=\"1\" type=\"2\"";
@@ -509,7 +534,7 @@ fn of_several_entries_for_the_program_the_best_one_counts() {
     // Neither of the two others is used, and they stand before the one that is.
     let entry = |id: &str, name: &str, kind: &str| {
         format!(
-            "<program id=\"{id}\" name=\"{name}\" commandLine=\"/bin/gd-arabic --word %GDWORD%\" \
+            "<program id=\"{id}\" name=\"{name}\" commandLine=\"/bin/gd-arabic --word %GDWORD% --sentence %GDSEARCH%\" \
              enabled=\"1\" type=\"{kind}\" icon=\"\"/>\n"
         )
     };

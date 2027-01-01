@@ -252,10 +252,24 @@ fn one_word_in_the_search_bar_is_no_sentence() {
     for (word, sentence) in [
         ("الطلاب", "<b>الطلاب</b>"),
         ("طالب", "الطلاب"),
-        // The other words are not Arabic.
-        ("طالب", "1. الطلاب (book)"),
+        ("طالب", "«الطلاب»؟"),
     ] {
         assert_card(&home, [word, "test", sentence], card);
+    }
+}
+
+#[test]
+fn a_single_arabic_word_keeps_its_non_arabic_context() {
+    let home = home();
+    for (sentence, marked) in [
+        ("1. الطلاب (book)", "1. <b>الطلاب</b> (book)"),
+        ("I saw الطلاب today", "I saw <b>الطلاب</b> today"),
+        ("الطلاب & 学生", "<b>الطلاب</b> &amp; 学生"),
+        ("٣ الطلاب", "٣ <b>الطلاب</b>"),
+    ] {
+        let fields = note(&home, &request(["طالب", "test", sentence]))["fields"].take();
+        assert_eq!(fields["Sentence"], marked);
+        assert_eq!(fields["Word"], "طالِب");
     }
 }
 
@@ -384,29 +398,30 @@ fn a_text_of_several_words() {
         assert_refused(&home, [sentence, text, ""], NO_WORD_CHOSEN);
     }
     let entry = "a seeker of <knowledge>";
-    let card = ["طالب علم", "", "", entry, "", ""];
+    let card = ["طالب علم", "", "", "a seeker of &lt;knowledge&gt;", "", ""];
     assert_card(&home, [" طالب علم\n", entry, sentence], card);
     assert_refused(&home, ["طالب علم", "", sentence], NO_WORD_CHOSEN);
 }
 
-/// All fields are HTML. The definition is the one text that comes as such.
+/// Only GoldenDict's line breaks are already HTML.
 #[test]
-fn what_is_escaped_and_what_is_not() {
+fn escapes_plain_text_once_and_preserves_line_breaks() {
     let home = home();
     let sentence = "باع <الطالب> \"ملحا\" & 'قلما'";
     let marked = "باع &lt;الطالب&gt; &quot;<b>ملحا</b>&quot; &amp; &#39;قلما&#39;";
     let entry = "salt & \"pepper\" <i>'x'</i>  &amp;<br><br>\u{A0} ملح\u{200F}\t.";
+    let escaped = "salt &amp; &quot;pepper&quot; &lt;i&gt;&#39;x&#39;&lt;/i&gt;  &amp;amp;<br><br>\u{A0} ملح\u{200F}\t.";
     let gloss = "salt &amp; &lt;pepper&gt;";
     assert_card(
         &home,
         ["ملح", entry, sentence],
-        ["مِلْح", marked, gloss, entry, "", "noun"],
+        ["مِلْح", marked, gloss, escaped, "", "noun"],
     );
     // The looked-up word of a card without a reading.
     assert_card(
         &home,
         ["قلم & <كتاب>", entry, ""],
-        ["قلم &amp; &lt;كتاب&gt;", "", "", entry, "", ""],
+        ["قلم &amp; &lt;كتاب&gt;", "", "", escaped, "", ""],
     );
 }
 
@@ -668,6 +683,34 @@ fn the_tags_and_the_test_for_duplicates() {
         let rewritten = note(&home, &request);
         assert_eq!(rewritten["tags"], json!(["a", "x", "b"]));
         assert_eq!(rewritten["options"], json!({"allowDuplicate": false}));
+    }
+}
+
+#[test]
+fn bad_destinations_fail_only_for_arabic_notes() {
+    let home = home();
+    for (settings, reason) in [
+        ("word = \"\"", "word must name a field"),
+        ("word = \"  \"", "word must name a field"),
+        (
+            "word = \"Front\"\nsentence = \"Front\"",
+            "word and sentence",
+        ),
+        ("definition = \"Gloss\"", "gloss and definition"),
+        ("audio = \"Info\"", "info and audio"),
+        ("root = \" Root\"", "remove surrounding whitespace"),
+    ] {
+        write(
+            &home,
+            "config/gd-arabic/config.toml",
+            &format!("[anki]\n{settings}\n"),
+        );
+        assert_not_arabic(&home, request(["学生", "طالب", ""]).to_string());
+        let result = rewrite(&home, request(["طالب", "test", "طالب"]).to_string())
+            .code(1)
+            .stdout("");
+        let error = String::from_utf8_lossy(&result.get_output().stderr);
+        assert!(error.contains(reason), "{error}");
     }
 }
 

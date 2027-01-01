@@ -46,6 +46,36 @@ fn exists(names: Value, name: &str) -> Result<bool, String> {
     Ok(false)
 }
 
+/// Check the question in both export modes. A Word inside {{#Sentence}}
+/// disappears on a standalone lookup. Optional fields may also be empty.
+fn shows_on_front(front: &str, field: &str) -> bool {
+    let mut sections = Vec::new();
+    let mut shown = false;
+    for part in front.split("{{").skip(1) {
+        let Some((tag, _)) = part.split_once("}}") else {
+            return false;
+        };
+        let tag = tag.trim();
+        if let Some(name) = tag.strip_prefix(['#', '^']) {
+            let active = match name {
+                "Word" => tag.starts_with('#'),
+                "Sentence" => tag.starts_with('#') == (field == "Sentence"),
+                _ => false, // Neither branch is guaranteed for an optional field.
+            };
+            sections.push((name, active));
+        } else if let Some(name) = tag.strip_prefix('/') {
+            if sections.pop().map(|(open, _)| open) != Some(name) {
+                return false;
+            }
+        } else if tag.strip_prefix("text:").unwrap_or(tag) == field
+            && sections.iter().all(|(_, active)| *active)
+        {
+            shown = true;
+        }
+    }
+    shown && sections.is_empty()
+}
+
 fn check_model(
     anki: &Anki,
     ask: &mut impl FnMut(&str, Value) -> Result<Value, String>,
@@ -60,14 +90,15 @@ fn check_model(
         cards.values().any(|card| {
             let front = card["Front"].as_str().unwrap_or_default();
             let back = card["Back"].as_str().unwrap_or_default();
-            front.contains("{{Sentence}}")
+            shows_on_front(front, "Sentence")
+                && shows_on_front(front, "Word")
                 && ["{{Word}}", "{{Root}}", "{{Definition}}"]
                     .iter()
                     .all(|field| back.contains(field))
         })
     });
     if !compatible {
-        return Err(format!("the existing \"{}\" template needs Sentence on the front and Word, Root and Definition on the back. Choose another model name in config.toml.", anki.model));
+        return Err(format!("the existing \"{}\" template needs Sentence on the front, Word on the front when Sentence is empty, and Word, Root and Definition on the back. Choose another model name in config.toml.", anki.model));
     }
     Ok(())
 }
@@ -188,6 +219,31 @@ mod tests {
             assert_eq!(report.matches(expected).count(), 2);
         }
         assert_eq!(changes, ["model", "deck"]);
+    }
+
+    #[test]
+    fn the_same_template_must_work_with_and_without_a_sentence() {
+        for (front, valid) in [
+            (FRONT, true),
+            ("{{Sentence}} {{Word}}", true),
+            (
+                "{{Sentence}}{{#Word}}{{^Sentence}}{{text:Word}}{{/Sentence}}{{/Word}}",
+                true,
+            ),
+            ("{{Sentence}}", false),
+            ("{{#Sentence}}{{Sentence}} {{Word}}{{/Sentence}}", false),
+            ("{{Sentence}}{{#Audio}}{{Word}}{{/Audio}}", false),
+            ("{{^Sentence}}{{Sentence}}{{Word}}{{/Sentence}}", false),
+        ] {
+            let result = check_model(&Anki::default(), &mut |action, _| {
+                Ok(match action {
+                    "modelFieldNames" => json!(FIELDS),
+                    "modelTemplates" => json!({"Card": {"Front":front,"Back":BACK}}),
+                    other => panic!("unexpected action {other}"),
+                })
+            });
+            assert_eq!(result.is_ok(), valid, "{front}: {result:?}");
+        }
     }
 
     #[test]

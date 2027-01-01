@@ -213,13 +213,16 @@ fn link_table(data_dir: &Path, indexes_can_be_used: bool) -> Result<(), String> 
 
 /// Whether the group has an entry that starts this program.
 fn program_entry(config: &Config, group: &str, program: &Path) -> Line {
-    let mistakes = |entry: &Program| {
+    let mistakes = |entry: &Program, args| {
         let mut mistakes = Vec::new();
         if !entry.enabled {
             mistakes.push(format!("it is not enabled ({PROGRAMS})"));
         }
         if entry.kind != Program::HTML {
             mistakes.push(format!("its type is not Html ({PROGRAMS})"));
+        }
+        if !crate::cli::is_goldendict_lookup(args) {
+            mistakes.push(format!("check the lookup arguments, expected --word %GDWORD% --sentence %GDSEARCH% ({PROGRAMS})"));
         }
         mistakes.extend(not_in_group(config, group, &entry.id, "it"));
         mistakes
@@ -230,8 +233,10 @@ fn program_entry(config: &Config, group: &str, program: &Path) -> Line {
     let is_first = |entry: &Program| first.is_some_and(|first| first.id == entry.id);
 
     let entries = config.programs.iter();
-    let entries = entries.filter(|entry| starts(&entry.command_line, program));
-    let entries = entries.map(|entry| (entry, mistakes(entry)));
+    let entries = entries.filter_map(|entry| {
+        let args = arguments_for(&entry.command_line, program)?;
+        Some((entry, mistakes(entry, args)))
+    });
     // If there are several, the best one counts.
     let best = entries.min_by_key(|(entry, mistakes)| (mistakes.len(), !is_first(entry)));
     let Some((entry, mistakes)) = best else {
@@ -269,20 +274,22 @@ pub(crate) fn command_line(program: &Path) -> String {
 
 /// Whether GoldenDict starts this program with a command line. It splits the line at white space, and
 /// double quotes keep a path with spaces together (src/dict/programs.cc, `QProcess::splitCommand`).
-fn starts(command_line: &str, program: &Path) -> bool {
-    let mut path = String::new();
+fn arguments_for(command_line: &str, program: &Path) -> Option<Vec<String>> {
     let mut is_quoted = false;
-    for c in command_line.trim_start().chars() {
-        match c {
-            '"' => is_quoted = !is_quoted,
-            _ if c.is_whitespace() && !is_quoted => break,
-            _ => path.push(c),
-        }
-    }
+    let mut parts = command_line
+        .split(|c: char| {
+            if c == '"' {
+                is_quoted = !is_quoted;
+            }
+            c.is_whitespace() && !is_quoted
+        })
+        .filter(|part| !part.is_empty())
+        .map(|part| part.replace('"', ""));
+    let path = parts.next()?;
     // The system names a running program without symbolic links, but the entry can lead through some.
     let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let path = Path::new(&path);
-    path.is_absolute() && real(path) == real(program)
+    (path.is_absolute() && real(path) == real(program)).then(|| parts.collect())
 }
 
 /// Why GoldenDict does not use this dictionary in the group, if it does not. `name` is what the answer
@@ -671,7 +678,10 @@ mod tests {
             r#""/home/a b/gd-arabic""#,
             "  /home/a\" \"b/gd-arabic\t--word %GDWORD%",
         ] {
-            assert!(starts(command_line, program), "{command_line}");
+            assert!(
+                arguments_for(command_line, program).is_some(),
+                "{command_line}"
+            );
         }
         for command_line in [
             "/home/a b/gd-arabic --word %GDWORD%",
@@ -680,7 +690,10 @@ mod tests {
             r#""""#,
             "",
         ] {
-            assert!(!starts(command_line, program), "{command_line}");
+            assert!(
+                arguments_for(command_line, program).is_none(),
+                "{command_line}"
+            );
         }
     }
 
@@ -695,11 +708,11 @@ mod tests {
         std::os::unix::fs::symlink(&program, &link).unwrap();
         // It has quotes when there is a space in the path of the folder.
         let command_line = command_line(&link);
-        assert!(starts(&command_line, &program));
-        assert!(starts(&command_line, &link));
-        assert!(!starts(&command_line, &other));
+        assert!(arguments_for(&command_line, &program).is_some());
+        assert!(arguments_for(&command_line, &link).is_some());
+        assert!(arguments_for(&command_line, &other).is_none());
         // GoldenDict has another working folder than this program, so a relative path says nothing.
         let file = std::path::absolute("Cargo.toml").unwrap();
-        assert!(file.exists() && !starts("Cargo.toml", &file));
+        assert!(file.exists() && arguments_for("Cargo.toml", &file).is_none());
     }
 }

@@ -9,8 +9,8 @@ lane_dictionary = "Lane"    # the dictionary that files a verb under "verb + ه"
 [anki]
 deck = "Arabic Mining"
 model = "Arabic Sentence"   # the next seven fields are used by GoldenDict
-word = "Word"               # an empty name means that the note type has no such field
-sentence = "Sentence"
+word = "Word"               # required, even with a custom note type
+sentence = "Sentence"       # an empty name here or below means that the note type has no such field
 gloss = "Gloss"
 definition = "Definition"
 root = "Root"
