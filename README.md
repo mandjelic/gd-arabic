@@ -123,6 +123,6 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md). Report vulner
 - The files that are compiled from it, `morph.idx` and the link table, stay on your machine. They must not be
   redistributed with the program.
 
-gd-arabic is part of **AAATT** (All Arabic All the Time), a family of tools for Arabic immersion.
+gd-arabic is part of **A3TT** (All Arabic All the Time), a family of tools for Arabic immersion.
 The [معجم icon](assets/icon.svg) uses lettering adapted from Noto Naskh Arabic Bold by the Noto Project Authors.
 The [banner](assets/header.svg) and the pictures above also use Libertinus Serif and IBM Plex Sans.
