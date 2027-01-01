@@ -1,4 +1,4 @@
-![AAATT · All Arabic All the Time](https://raw.githubusercontent.com/wiki/mandjelic/gd-arabic/images/aaatt.png)
+![A3TT · All Arabic All the Time](https://raw.githubusercontent.com/wiki/mandjelic/gd-arabic/images/a3tt.png)
 
 <h2 align="center">gd-arabic guides</h2>
 
